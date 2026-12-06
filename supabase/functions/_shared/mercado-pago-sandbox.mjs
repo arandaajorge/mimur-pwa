@@ -95,3 +95,33 @@ export async function verifySandboxPayment(paymentId, expected, { accessToken, c
   if (approvedAt >= deadline) return { paymentId: id, eligible: false, reason: 'late_approval' };
   return { paymentId: id, eligible: true, approvedAt: new Date(approvedAt).toISOString() };
 }
+
+// Use only the signed query parameter as the payment identifier.
+// The notification body is not part of Mercado Pago's signed manifest.
+export async function authenticatePaymentWebhook(request, secret) {
+  if (request.method !== 'POST' || typeof secret !== 'string' || !secret.trim()) return null;
+
+  const ids = new URL(request.url).searchParams.getAll('data.id');
+  const id = ids.length === 1 ? providerId(ids[0]) : null;
+  const requestId = request.headers.get('x-request-id');
+  const signature = request.headers.get('x-signature');
+  if (!id || !requestId || !/^[A-Za-z0-9._-]{1,128}$/.test(requestId) || !signature) return null;
+
+  const fields = new Map();
+  for (const part of signature.split(',')) {
+    const match = /^(ts|v1)=([^=\s]+)$/.exec(part.trim());
+    if (!match || fields.has(match[1])) return null;
+    fields.set(match[1], match[2]);
+  }
+  const timestamp = fields.get('ts') || '';
+  const digest = fields.get('v1') || '';
+  if (!/^\d{10,13}$/.test(timestamp) || !/^[a-f0-9]{64}$/i.test(digest)) return null;
+
+  const encoder = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    'raw', encoder.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['verify']
+  );
+  const manifest = encoder.encode(`id:${id};request-id:${requestId};ts:${timestamp};`);
+  const bytes = Uint8Array.from(digest.match(/../g), pair => Number.parseInt(pair, 16));
+  return await crypto.subtle.verify('HMAC', key, bytes, manifest) ? id : null;
+}
