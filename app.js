@@ -131,14 +131,96 @@ async function cargarMiPerfilMusico(){const e=epoch,u=await getUser(),f=$('lead'
 }
 $('lead').onsubmit=async e=>{e.preventDefault();const f=e.currentTarget,b=f.querySelector('[type="submit"]'),msg=$('leadMsg');if(b?.disabled||!f.reportValidity())return;if(b)b.disabled=true;let subidos=[],guardado=false;try{const u=await getUser();if(!u)throw new Error('Inicia sesión en Mi cuenta.');const d=Object.fromEntries(new FormData(f));const lista=v=>String(v||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean);const tarifa=v=>{if(v==null||String(v).trim()==='')return null;const n=Number(v);if(!Number.isInteger(n)||n<10||n>1000000)throw new Error('Las tarifas deben estar entre $10 y $1,000,000 MXN, sin decimales.');return n;};const event=tarifa(d.eventPrice),hour=tarifa(d.hourlyPrice);const {data:p,error}=await supabaseClient.from('musicians').select('id,photo_urls').eq('user_id',u.id).maybeSingle();if(error)throw error;const archivos=Array.from(f.elements.photo_files?.files||[]);if(archivos.length>10)throw new Error('Máximo 10 fotografías por vez.');for(const a of archivos)if(!a.type.startsWith('image/')||a.size>10*1024*1024)throw new Error('Solo imágenes de hasta 10 MB.');const fotos=[...(p?.photo_urls||[])];for(const a of archivos){const path=u.id+'/'+crypto.randomUUID()+'-'+a.name.replace(/[^a-zA-Z0-9._-]/g,'_');const {error}=await supabaseClient.storage.from('musician-photos').upload(path,a,{contentType:a.type,upsert:false});if(error)throw error;subidos.push(path);fotos.push(supabaseClient.storage.from('musician-photos').getPublicUrl(path).data.publicUrl);}const perfil={artist_name:d.name.trim(),phone:d.phone.trim(),genres:[d.genre],zone:d.zone.trim(),video_url:d.video.trim(),bio:(d.bio||'').trim(),experience:(d.experience||'').trim(),repertoire:lista(d.repertoire),members:lista(d.members),equipment:(d.equipment||'').trim(),services:lista(d.services),event_price_mxn:event,hourly_price_mxn:hour,minimum_price_mxn:event,pricing_notes:(d.pricingNotes||'').trim(),emergency_opt_in:f.elements.emergency.checked,photo_urls:fotos};msg.textContent='Guardando perfil...';const r=await (p?supabaseClient.from('musicians').update(perfil).eq('user_id',u.id):supabaseClient.from('musicians').insert({...perfil,user_id:u.id})).select('id').single();if(r.error)throw r.error;guardado=true;if(f.elements.photo_files)f.elements.photo_files.value='';await cargarMiPerfilMusico();await cargarMusicosAprobados();msg.textContent=p?'¡Perfil actualizado correctamente!':'¡Perfil registrado! Pendiente de aprobación.';}catch(error){if(!guardado&&subidos.length)await supabaseClient.storage.from('musician-photos').remove(subidos);msg.textContent='Error al guardar: '+error.message;}finally{if(b)b.disabled=false;}};
 $('editarPerfilMusico')?.addEventListener('click',()=>$('registro')?.scrollIntoView({behavior:'smooth'}));
-function openRequest(m){if(!m)return;$('requestTitle').textContent='Solicitar músicos compatibles con '+m.genre;$('requestForm').elements.musicianId.value=m.id;$('requestMsg').textContent='La solicitud se distribuirá por género y zona; no es exclusiva de este artista.';const f=$('requestForm');if(!f.elements.date.value)f.elements.date.value=$('fechaBusqueda').value;if(!f.elements.budget.value)f.elements.budget.value=$('presupuestoBusqueda').value;if(!f.elements.eventZone.value)f.elements.eventZone.value=$('zone').value||m.zone;$('request').showModal();}
-$('close').onclick=()=>$('request').close();
+function openRequest(m){if(!m)return;$('requestTitle').textContent='Solicitar músicos compatibles con '+m.genre;$('requestForm').elements.musicianId.value=m.id;$('requestMsg').textContent='La solicitud se distribuirá por género y zona; no es exclusiva de este artista.';const f=$('requestForm');f.hidden=false;$('requestResult').hidden=true;if(!f.elements.date.value)f.elements.date.value=$('fechaBusqueda').value;if(!f.elements.budget.value)f.elements.budget.value=$('presupuestoBusqueda').value;if(!f.elements.eventZone.value)f.elements.eventZone.value=$('zone').value||m.zone;$('request').showModal();}
+const requestDialog=$('request'), closeRequest=$('close');
+closeRequest.onclick=()=>requestDialog.close();
+requestDialog.addEventListener('cancel',event=>{
+ if(closeRequest.disabled)event.preventDefault();
+});
+$('viewSubmittedRequests').onclick=()=>{
+ $('request').close();
+ irVista('solicitudes');
+};
 const formularioEvento=$('requestForm'),selectorDuracion=$('eventDuration'),contenedorDuracion=$('customDurationContainer'),campoDuracion=$('customDuration'),resumenHorario=$('eventTimeSummary');
 function obtenerDuracionEvento(){return Number(selectorDuracion.value==='custom'?campoDuracion.value:selectorDuracion.value);}
-function actualizarHorarioEvento(){const custom=selectorDuracion.value==='custom';contenedorDuracion.hidden=!custom;campoDuracion.disabled=!custom;campoDuracion.required=custom;const h=formularioEvento.elements.eventTime.value,d=obtenerDuracionEvento();if(!h||!Number.isInteger(d)||d<1||d>1440){resumenHorario.textContent='';return;}const [a,b]=h.split(':').map(Number),fin=a*60+b+d;resumenHorario.textContent=`Inicio: ${h} · Finalización: ${String(Math.floor(fin/60)%24).padStart(2,'0')}:${String(fin%60).padStart(2,'0')}${fin>=1440?' (día siguiente)':''} · Duración: ${d} minutos`;resumenHorario.style.color='#00D6A3';}
+function actualizarHorarioEvento(){const custom=selectorDuracion.value==='custom';contenedorDuracion.hidden=!custom;campoDuracion.disabled=!custom;campoDuracion.required=custom;const h=formularioEvento.elements.eventTime.value,d=obtenerDuracionEvento();if(!h||!Number.isInteger(d)||d<1||d>1440){resumenHorario.textContent='';return;}const [a,b]=h.split(':').map(Number),fin=a*60+b+d;resumenHorario.textContent=`Inicio: ${h} · Finalización: ${String(Math.floor(fin/60)%24).padStart(2,'0')}:${String(fin%60).padStart(2,'0')}${fin>=1440?' (día siguiente)':''} · Duración: ${d} minutos`;}
 selectorDuracion.addEventListener('change',actualizarHorarioEvento);campoDuracion.addEventListener('input',actualizarHorarioEvento);formularioEvento.elements.eventTime.addEventListener('input',actualizarHorarioEvento);formularioEvento.addEventListener('reset',()=>setTimeout(actualizarHorarioEvento,0));actualizarHorarioEvento();
-formularioEvento.onsubmit=async e=>{e.preventDefault();const f=e.currentTarget,b=f.querySelector('[type="submit"]'),msg=$('requestMsg');if(b?.disabled||!f.reportValidity())return;if(b)b.disabled=true;try{const u=await getUser();if(!u)throw new Error('Inicia sesión para enviar una solicitud.');const d=Object.fromEntries(new FormData(f)),dt=new Date(`${d.date}T${d.eventTime}:00-06:00`),dur=obtenerDuracionEvento(),pres=Number(d.budget),m=catalogo.find(x=>x.id===d.musicianId);if(!m)throw new Error('No se encontró el músico seleccionado.');if(!Number.isFinite(dt.getTime())||dt.getTime()<=Date.now())throw new Error('Selecciona una fecha futura.');if(!Number.isInteger(dur)||dur<1||dur>1440)throw new Error('Duración válida: 1 a 1440 minutos.');if(!Number.isInteger(pres)||pres<1||pres>2147483647)throw new Error('Presupuesto inválido.');msg.textContent='Enviando solicitud...';const {data,error}=await supabaseClient.from('event_requests').insert({customer_id:u.id,customer_name:d.customer.trim(),customer_phone:d.phone.trim(),event_type:'Contratación musical',event_date:dt.toISOString(),duration_minutes:dur,zone:d.eventZone.trim(),genre:m.genre,budget_mxn:pres,details:d.details.trim()||null,status:'open'}).select('id').single();if(error)throw error;f.reset();const r=await supabaseClient.rpc('distribuir_solicitud_musical',{p_event_request_id:data.id});if(r.error){msg.textContent='Solicitud guardada, pero no distribuida: '+r.error.message;return;}msg.textContent=r.data>0?`¡Solicitud publicada! ${r.data} músico(s) compatible(s).`:'Solicitud guardada. No hay músicos compatibles por ahora.';await cargarContratacionesCliente();setTimeout(()=>{if($('request').open)$('request').close();},3000);}catch(error){msg.textContent=error.message;}finally{if(b)b.disabled=false;}};
-function panelPagos(r){const p=node('div',null,'resumen-pagos-mimur');p.style.cssText='margin-top:16px;padding:16px;border:1px solid #374151;border-radius:14px;background:#111827;color:white';p.append(node('h4','Resumen de pagos MiMuR'));line(p,'Total contratado: '+money(r.agreed_total_mxn));const pagos=r.booking_payments||[],dep=pagos.find(x=>x.payment_type==='deposit'),saldo=pagos.find(x=>x.payment_type==='balance');line(p,(r.payment_mode==='urgent'?'Pago único (100 %): ':'Anticipo: ')+(dep?money(dep.amount_mxn):'No preparado'));if(dep)line(p,'Estado: '+(estadosPago[dep.status]||dep.status));if(r.payment_mode!=='urgent'){line(p,'Saldo restante: '+(saldo?money(saldo.amount_mxn):'No preparado'));if(saldo)line(p,'Estado del saldo: '+(estadosPago[saldo.status]||saldo.status));}p.append(node('small','El pago en línea estará disponible próximamente. No realices transferencias fuera de MiMuR.'));return p;}
+formularioEvento.onsubmit=async e=>{
+ e.preventDefault();
+ const form=e.currentTarget, submit=form.querySelector('[type="submit"]'), message=$('requestMsg');
+ if(submit.disabled||!form.reportValidity())return;
+ submit.disabled=true;
+ closeRequest.disabled=true;
+ const sessionEpoch=epoch;
+ try{
+  const user=await getUser();
+  if(sessionEpoch!==epoch)return;
+  if(!user)throw new Error('Inicia sesión para enviar una solicitud.');
+  const fields=Object.fromEntries(new FormData(form));
+  const date=new Date(`${fields.date}T${fields.eventTime}:00-06:00`);
+  const duration=obtenerDuracionEvento(), budget=Number(fields.budget);
+  const musician=catalogo.find(entry=>entry.id===fields.musicianId);
+  if(!musician)throw new Error('No se encontró el músico seleccionado.');
+  if(!Number.isFinite(date.getTime())||date.getTime()<=Date.now())throw new Error('Selecciona una fecha futura.');
+  if(!Number.isInteger(duration)||duration<1||duration>1440)throw new Error('Duración válida: 1 a 1440 minutos.');
+  if(!Number.isInteger(budget)||budget<1||budget>2147483647)throw new Error('Presupuesto inválido.');
+  message.textContent='Guardando solicitud…';
+  const {data,error}=await supabaseClient.from('event_requests').insert({
+   customer_id:user.id, customer_name:fields.customer.trim(), customer_phone:fields.phone.trim(),
+   event_type:'Contratación musical', event_date:date.toISOString(), duration_minutes:duration,
+   zone:fields.eventZone.trim(), genre:musician.genre, budget_mxn:budget,
+   details:fields.details.trim()||null, status:'open'
+  }).select('id').single();
+  if(error)throw error;
+  form.reset();
+  message.textContent='Solicitud guardada. Buscando músicos compatibles…';
+  let result='Tu solicitud quedó guardada, pero no pudimos confirmar el envío a músicos. Puedes consultar su estado en Mis solicitudes.';
+  try{
+   if(sessionEpoch!==epoch)return;
+   const distribution=await supabaseClient.rpc('distribuir_solicitud_musical',{p_event_request_id:data.id});
+   if(!distribution.error){
+    const count=distribution.data;
+    result=count>0
+     ? `Solicitud enviada a ${count} ${count===1?'músico compatible':'músicos compatibles'}.`
+     : 'Tu solicitud quedó guardada. Por ahora no hay músicos compatibles.';
+   }
+  }catch(error){
+   console.warn('No se pudo confirmar la distribución de la solicitud.',error);
+  }
+  if(sessionEpoch!==epoch)return;
+  form.hidden=true;
+  $('requestTitle').textContent='Solicitud guardada';
+  $('requestResult').hidden=false;
+  $('requestResultMessage').textContent=result;
+  if($('request').open)$('viewSubmittedRequests').focus();
+ }catch(error){
+  if(sessionEpoch===epoch)message.textContent=error.message;
+ }finally{
+  submit.disabled=false;
+ }
+};
+
+function panelPagos(reserva){
+ const panel=node('div',null,'resumen-pagos-mimur');
+ panel.append(node('h4','Resumen de pagos MiMuR'));
+ line(panel,'Total contratado: '+money(reserva.agreed_total_mxn));
+ const pagos=reserva.booking_payments||[];
+ const anticipo=pagos.find(pago=>pago.payment_type==='deposit');
+ const saldo=pagos.find(pago=>pago.payment_type==='balance');
+ const urgente=reserva.payment_mode==='urgent';
+ line(panel,(urgente?'Pago único (100 %): ':'Anticipo: ')+(anticipo?money(anticipo.amount_mxn):'No preparado'));
+ if(anticipo)line(panel,'Estado: '+(estadosPago[anticipo.status]||anticipo.status));
+ const vencimiento=reserva.payment_deadline_at;
+ if(reserva.status==='pending_confirmation'&&anticipo?.status==='pending'&&vencimiento){
+  line(panel,(new Date(vencimiento).getTime()<=Date.now()?'Plazo de pago vencido: ':'Fecha límite de pago: ')+fecha(vencimiento)+' (hora de CDMX)');
+ }
+ if(!urgente){
+  line(panel,'Saldo restante: '+(saldo?money(saldo.amount_mxn):'No preparado'));
+  if(saldo)line(panel,'Estado del saldo: '+(estadosPago[saldo.status]||saldo.status));
+ }
+ panel.append(node('small','El pago en línea estará disponible próximamente. No realices transferencias fuera de MiMuR.'));
+ return panel;
+}
 async function cargarContratacionesCliente(){const lista=$('listaContratacionesCliente'),estado=$('estadoContratacionesCliente'),e=epoch;if(!lista||!estado)return;const u=await getUser();if(e!==epoch)return;lista.replaceChildren();if(!u){estado.textContent='Inicia sesión para consultar tus contrataciones.';return;}estado.textContent='Cargando tus solicitudes...';const {data,error}=await supabaseClient.from('event_requests').select('id,event_type,event_date,zone,genre,duration_minutes,budget_mxn,status,created_at,offers(id,status,musician_id,customer_total_mxn),bookings(id,booking_folio,payment_deadline_at,accepted_offer_id,agreed_total_mxn,status,payment_mode,booking_payments(id,payment_type,amount_mxn,status,paid_at))').eq('customer_id',u.id).order('created_at',{ascending:false});if(e!==epoch||u.id!==sesionId)return;if(error){estado.textContent='No se pudieron cargar tus solicitudes: '+error.message;return;}const ids=[...new Set(data.flatMap(s=>(s.offers||[]).map(o=>o.musician_id)))];let nombres=new Map();if(ids.length){const r=await supabaseClient.from('musicians_catalog').select('id,artist_name').in('id',ids);if(!r.error)nombres=new Map(r.data.map(m=>[m.id,m.artist_name]));}if(e!==epoch)return;estado.textContent=data.length?`Tienes ${data.length} solicitud(es).`:'Todavía no has realizado solicitudes.';for(const s of data){const c=node('article',null,'oferta-musico-card');c.append(node('h3',s.event_type));line(c,'Fecha: '+fecha(s.event_date));line(c,'Zona: '+s.zone);line(c,'Género: '+s.genre);line(c,'Duración: '+(s.duration_minutes==null?'No especificada':s.duration_minutes+' minutos'));line(c,'Presupuesto: '+money(s.budget_mxn));line(c,'Estado: '+(estadosSolicitud[s.status]||s.status));c.append(node('h4','Cotizaciones de músicos'));if(!s.offers?.length)line(c,'Todavía no hay ofertas.');for(const o of s.offers||[]){const div=node('div',null,'cotizacion-cliente'),nombre=nombres.get(o.musician_id)||'Artista MiMuR';line(div,'Músico: '+nombre);line(div,'Estado: '+(estadosOferta[o.status]||o.status));if(o.status==='accepted'&&o.customer_total_mxn!=null){div.append(node('strong','Total de la cotización: '+money(o.customer_total_mxn)));const r=(Array.isArray(s.bookings)?s.bookings:s.bookings?[s.bookings]:[]).find(x=>x.accepted_offer_id===o.id);if(r){line(div,'Folio de reserva: '+(r.booking_folio||'Pendiente de consultar'));line(div,estadosReserva[r.status]||r.status);div.append(panelPagos(r));}else if(['open','matching','offers_received'].includes(s.status)&&new Date(s.event_date)>new Date()&&nombres.has(o.musician_id)){const b=button('Confirmar contratación',async()=>{if(e!==epoch||!confirm(`CONFIRMAR CONTRATACIÓN\n\nMúsico: ${nombre}\nTotal: ${money(o.customer_total_mxn)}\n\n¿Deseas confirmar?`))return;b.disabled=true;try{const r=await supabaseClient.rpc('confirmar_contratacion_cliente',{p_offer_id:o.id});if(r.error)throw r.error;const bookingId=typeof r.data==='string'?r.data:r.data?.id;let folio=null;if(bookingId){const consulta=await supabaseClient.from('bookings').select('booking_folio').eq('id',bookingId).maybeSingle();if(consulta.error)console.warn('No se pudo consultar el folio:',consulta.error);else folio=consulta.data?.booking_folio;}alert(folio?'Contratación registrada. Folio: '+folio+'\nPago pendiente.':'Contratación registrada. Pago pendiente. Consulta el folio en Mis contrataciones.');await cargarContratacionesCliente();}catch(error){alert(error.message);b.disabled=false;}});b.className='btn';div.append(b);}}c.append(div);}lista.append(c);}}
 $('actualizarContratacionesCliente')?.addEventListener('click',cargarContratacionesCliente);
 async function cargarSolicitudesMusico(){const c=$('contenidoSolicitudesMusico'),e=epoch;if(!c)return;c.hidden=false;c.textContent='Cargando tus ofertas...';const u=await getUser();if(e!==epoch)return;if(!u){c.textContent='Inicia sesión.';return;}const m=await supabaseClient.from('musicians').select('id').eq('user_id',u.id).maybeSingle();if(e!==epoch)return;if(m.error||!m.data){c.textContent='No se encontró tu perfil.';return;}const {data,error}=await supabaseClient.from('offers').select('id,event_request_id,musician_price_mxn,customer_total_mxn,status,musician_note,created_at,bookings(id,booking_folio,accepted_offer_id,status,agreed_total_mxn,musician_payout_mxn),event_requests!offers_event_request_id_fkey(event_type,event_date,zone,genre,duration_minutes,budget_mxn,details,status)').eq('musician_id',m.data.id).order('created_at',{ascending:false});if(e!==epoch||u.id!==sesionId)return;if(error){c.textContent='No se pudieron cargar las ofertas: '+error.message;return;}c.replaceChildren(node('h3',`Mis solicitudes (${data.length})`));if(!data.length)line(c,'Aún no tienes ofertas.');for(const o of data){const s=one(o.event_requests),a=node('article',null,'oferta-musico-card');a.append(node('h4',s?.event_type||'Evento musical'));line(a,'Fecha: '+fecha(s?.event_date));line(a,'Zona: '+(s?.zone||'No especificada'));line(a,'Género: '+(s?.genre||'No especificado'));line(a,'Duración: '+(s?.duration_minutes==null?'No especificada':s.duration_minutes+' minutos'));line(a,'Presupuesto del cliente: '+money(s?.budget_mxn));line(a,'Tus honorarios: '+money(o.musician_price_mxn));line(a,'Comisión MiMuR: '+money(o.musician_price_mxn==null||o.customer_total_mxn==null?null:o.customer_total_mxn-o.musician_price_mxn));line(a,'Total para el cliente: '+money(o.customer_total_mxn));line(a,'Estado: '+(o.status==='accepted'?'Aceptada':estadosOferta[o.status]||o.status));if(s?.details)line(a,'Detalles: '+s.details);if(o.musician_note)line(a,'Nota: '+o.musician_note);const r=(Array.isArray(o.bookings)?o.bookings:o.bookings?[o.bookings]:[]).find(x=>x.accepted_offer_id===o.id);if(r){const p=node('div',null,'reserva-musico');p.append(node('h4','Contratación registrada'));line(p,'Folio: '+(r.booking_folio||'Pendiente de consultar'));line(p,estadosReserva[r.status]||r.status);line(p,'Total contratado: '+money(r.agreed_total_mxn));line(p,'Tus honorarios acordados: '+money(r.musician_payout_mxn));a.append(p);}if(o.status==='pending'&&['open','matching','offers_received'].includes(s?.status)&&new Date(s.event_date)>new Date()){const p=node('div',null,'acciones-oferta'),b=button('Aceptar oferta',()=>responderOfertaMusico(o.id,'accepted',b,d)),d=button('Rechazar oferta',()=>responderOfertaMusico(o.id,'declined',b,d));p.append(b,d);a.append(p);}c.append(a);}}
