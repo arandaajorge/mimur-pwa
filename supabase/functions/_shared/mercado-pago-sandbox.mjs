@@ -59,20 +59,13 @@ function providerId(value) {
   return /^[1-9]\d{0,19}$/.test(id) ? id : null;
 }
 
-// Read the provider's payment record before deciding whether a reservation can be confirmed.
-// The expected amount, deadline and attempt ID come from the stored reservation.
-export async function verifySandboxPayment(paymentId, expected, { accessToken, collectorId, request }) {
+async function readSandboxPayment(paymentId, { accessToken, collectorId, request }) {
   const id = providerId(paymentId);
   const merchant = providerId(collectorId);
   if (typeof accessToken !== 'string' || !accessToken.trim() || !merchant || typeof request !== 'function') {
     throw new Error('La verificación de pruebas no está configurada.');
   }
-
-  const deadline = Date.parse(expected.deadline);
-  if (!id || !uuid.test(expected.attemptId) || !Number.isSafeInteger(expected.amountMxn) ||
-      expected.amountMxn <= 0 || !Number.isFinite(deadline)) {
-    throw new Error('Los datos del intento de pago no son válidos.');
-  }
+  if (!id) throw new Error('Los datos del intento de pago no son válidos.');
 
   const response = await request('https://api.mercadopago.com/v1/payments/' + id, {
     method: 'GET',
@@ -83,17 +76,32 @@ export async function verifySandboxPayment(paymentId, expected, { accessToken, c
 
   const payment = await response.json();
   if (payment?.live_mode !== false || providerId(payment.id) !== id ||
-      providerId(payment.collector_id) !== merchant || payment.external_reference !== expected.attemptId ||
-      payment.currency_id !== 'MXN' || payment.transaction_amount !== expected.amountMxn) {
+      providerId(payment.collector_id) !== merchant || typeof payment.external_reference !== 'string' ||
+      !uuid.test(payment.external_reference) || payment.currency_id !== 'MXN') {
+    throw new Error('El pago de prueba no coincide con el intento registrado.');
+  }
+  return payment;
+}
+
+function assessSandboxPayment(payment, expected) {
+  const deadline = Date.parse(expected.deadline);
+  if (!Number.isSafeInteger(expected.amountMxn) || expected.amountMxn <= 0 || !Number.isFinite(deadline) ||
+      payment.external_reference !== expected.attemptId || payment.transaction_amount !== expected.amountMxn) {
     throw new Error('El pago de prueba no coincide con el intento registrado.');
   }
 
-  if (payment.status !== 'approved') return { paymentId: id, eligible: false, reason: 'not_approved' };
+  const paymentId = String(payment.id);
+  if (payment.status !== 'approved') return { paymentId, eligible: false, reason: 'not_approved' };
 
   const approvedAt = Date.parse(payment.date_approved);
-  if (!Number.isFinite(approvedAt)) return { paymentId: id, eligible: false, reason: 'missing_approval_date' };
-  if (approvedAt >= deadline) return { paymentId: id, eligible: false, reason: 'late_approval' };
-  return { paymentId: id, eligible: true, approvedAt: new Date(approvedAt).toISOString() };
+  if (!Number.isFinite(approvedAt)) return { paymentId, eligible: false, reason: 'missing_approval_date' };
+  if (approvedAt >= deadline) return { paymentId, eligible: false, reason: 'late_approval' };
+  return { paymentId, eligible: true, approvedAt: new Date(approvedAt).toISOString() };
+}
+
+// The expected amount, deadline and attempt ID come from the stored reservation.
+export async function verifySandboxPayment(paymentId, expected, options) {
+  return assessSandboxPayment(await readSandboxPayment(paymentId, options), expected);
 }
 
 // Use only the signed query parameter as the payment identifier.
@@ -124,4 +132,26 @@ export async function authenticatePaymentWebhook(request, secret) {
   const manifest = encoder.encode(`id:${id};request-id:${requestId};ts:${timestamp};`);
   const bytes = Uint8Array.from(digest.match(/../g), pair => Number.parseInt(pair, 16));
   return await crypto.subtle.verify('HMAC', key, bytes, manifest) ? id : null;
+}
+
+// The confirmation callback must use the atomic, idempotent reservation RPC.
+export async function handleSandboxPaymentWebhook(request, options) {
+  if (request.method !== 'POST') return new Response(null, { status: 405, headers: { Allow: 'POST' } });
+  if (!options.secret) return new Response(null, { status: 503 });
+
+  try {
+    const paymentId = await authenticatePaymentWebhook(request, options.secret);
+    if (!paymentId) return new Response(null, { status: 401 });
+
+    const payment = await readSandboxPayment(paymentId, options);
+    const attempt = await options.findAttempt(payment.external_reference);
+    if (!attempt) return new Response(null, { status: 204 });
+
+    const result = assessSandboxPayment(payment, attempt);
+    if (result.eligible) await options.confirmPayment(attempt, result.paymentId);
+    return new Response(null, { status: 204 });
+  } catch {
+    // Return a retryable status. Never send provider payloads or secrets to the caller.
+    return new Response(null, { status: 503 });
+  }
 }
