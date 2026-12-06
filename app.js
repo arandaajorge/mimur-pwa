@@ -154,8 +154,57 @@ async function cargarContratacionesCliente(){const lista=$('listaContratacionesC
 const r=(Array.isArray(s.bookings)?s.bookings:s.bookings?[s.bookings]:[]).find(x=>x.accepted_offer_id===o.id);
 if(r){renderReservaCliente(div,r);}else if(o.status==='accepted'&&o.customer_total_mxn!=null&&['open','matching','offers_received'].includes(s.status)&&new Date(s.event_date)>new Date()&&nombres.has(o.musician_id)){const b=button('Confirmar contratación',async()=>{if(e!==epoch||!confirm(`CONFIRMAR CONTRATACIÓN\n\nMúsico: ${nombre}\nTotal: ${money(o.customer_total_mxn)}\n\n¿Deseas confirmar?`))return;b.disabled=true;try{const r=await supabaseClient.rpc('confirmar_contratacion_cliente',{p_offer_id:o.id});if(r.error)throw r.error;const bookingId=typeof r.data==='string'?r.data:r.data?.id;let folio=null;if(bookingId){const consulta=await supabaseClient.from('bookings').select('booking_folio').eq('id',bookingId).maybeSingle();if(consulta.error)console.warn('No se pudo consultar el folio:',consulta.error);else folio=consulta.data?.booking_folio;}alert(folio?'Contratación registrada. Folio: '+folio+'\nPago pendiente.':'Contratación registrada. Pago pendiente. Consulta el folio en Mis contrataciones.');await cargarContratacionesCliente();}catch(error){alert(error.message);b.disabled=false;}});b.className='btn';div.append(b);}c.append(div);}lista.append(c);}}
 $('actualizarContratacionesCliente')?.addEventListener('click',cargarContratacionesCliente);
-async function cargarSolicitudesMusico(){const c=$('contenidoSolicitudesMusico'),e=epoch;if(!c)return;c.hidden=false;c.textContent='Cargando tus ofertas...';const u=await getUser();if(e!==epoch)return;if(!u){c.textContent='Inicia sesión.';return;}const m=await supabaseClient.from('musicians').select('id').eq('user_id',u.id).maybeSingle();if(e!==epoch)return;if(m.error||!m.data){c.textContent='No se encontró tu perfil.';return;}const {data,error}=await supabaseClient.from('offers').select('id,event_request_id,musician_price_mxn,customer_total_mxn,status,musician_note,created_at,bookings(id,booking_folio,accepted_offer_id,status,agreed_total_mxn,musician_payout_mxn),event_requests!offers_event_request_id_fkey(event_type,event_date,zone,genre,duration_minutes,budget_mxn,details,status)').eq('musician_id',m.data.id).order('created_at',{ascending:false});if(e!==epoch||u.id!==sesionId)return;if(error){c.textContent='No se pudieron cargar las ofertas: '+error.message;return;}c.replaceChildren(node('h3',`Mis solicitudes (${data.length})`));if(!data.length)line(c,'Aún no tienes ofertas.');for(const o of data){const s=one(o.event_requests),a=node('article',null,'oferta-musico-card');a.append(node('h4',s?.event_type||'Evento musical'));line(a,'Fecha: '+fecha(s?.event_date));line(a,'Zona: '+(s?.zone||'No especificada'));line(a,'Género: '+(s?.genre||'No especificado'));line(a,'Duración: '+(s?.duration_minutes==null?'No especificada':s.duration_minutes+' minutos'));line(a,'Presupuesto del cliente: '+money(s?.budget_mxn));line(a,'Tus honorarios: '+money(o.musician_price_mxn));line(a,'Comisión MiMuR: '+money(o.musician_price_mxn==null||o.customer_total_mxn==null?null:o.customer_total_mxn-o.musician_price_mxn));line(a,'Total para el cliente: '+money(o.customer_total_mxn));line(a,'Estado: '+(o.status==='accepted'?'Aceptada':estadosOferta[o.status]||o.status));if(s?.details)line(a,'Detalles: '+s.details);if(o.musician_note)line(a,'Nota: '+o.musician_note);const r=(Array.isArray(o.bookings)?o.bookings:o.bookings?[o.bookings]:[]).find(x=>x.accepted_offer_id===o.id);if(r){const p=node('div',null,'reserva-musico');p.append(node('h4','Contratación registrada'));line(p,'Folio: '+(r.booking_folio||'Pendiente de consultar'));line(p,estadosReserva[r.status]||r.status);line(p,'Total contratado: '+money(r.agreed_total_mxn));line(p,'Tus honorarios acordados: '+money(r.musician_payout_mxn));a.append(p);}if(o.status==='pending'&&['open','matching','offers_received'].includes(s?.status)&&new Date(s.event_date)>new Date()){const p=node('div',null,'acciones-oferta'),b=button('Aceptar oferta',()=>responderOfertaMusico(o.id,'accepted',b,d)),d=button('Rechazar oferta',()=>responderOfertaMusico(o.id,'declined',b,d));p.append(b,d);a.append(p);}c.append(a);}}
-async function responderOfertaMusico(id,decision,b,d){let precio=null;if(decision==='accepted'){const entrada=prompt('Ingresa tus honorarios en MXN:');if(entrada===null)return;if(!/^\d+$/.test(entrada.trim())||Number(entrada)<10||Number(entrada)>1000000){alert('Ingresa un precio entero entre $10 y $1,000,000 MXN.');return;}precio=Number(entrada);const comision=Math.floor(precio/10);if(!confirm(`RESUMEN DE TU COTIZACIÓN\n\nTus honorarios: ${money(precio)}\nComisión MiMuR (10 %): ${money(comision)}\nTotal para el cliente: ${money(precio+comision)}\n\n¿Enviar cotización?`))return;}else if(decision==='declined'){if(!confirm('¿Rechazar esta oferta?'))return;}else return;b.disabled=d.disabled=true;try{const {error}=await supabaseClient.rpc('responder_oferta_musico',{p_offer_id:id,p_decision:decision,p_precio_mxn:precio});if(error)throw error;alert(decision==='accepted'?'¡Cotización enviada!':'Oferta rechazada.');await cargarSolicitudesMusico();}catch(error){alert(error.message);b.disabled=d.disabled=false;}}
+async function cargarSolicitudesMusico(){const c=$('contenidoSolicitudesMusico'),e=epoch;if(!c)return;c.hidden=false;c.textContent='Cargando tus ofertas...';const u=await getUser();if(e!==epoch)return;if(!u){c.textContent='Inicia sesión.';return;}const m=await supabaseClient.from('musicians').select('id').eq('user_id',u.id).maybeSingle();if(e!==epoch)return;if(m.error||!m.data){c.textContent='No se encontró tu perfil.';return;}const {data,error}=await supabaseClient.from('offers').select('id,event_request_id,musician_price_mxn,customer_total_mxn,commission_bps,status,musician_note,created_at,bookings(id,booking_folio,accepted_offer_id,status,agreed_total_mxn,musician_payout_mxn),event_requests!offers_event_request_id_fkey(event_type,event_date,zone,genre,duration_minutes,budget_mxn,details,status)').eq('musician_id',m.data.id).order('created_at',{ascending:false});if(e!==epoch||u.id!==sesionId)return;if(error){c.textContent='No se pudieron cargar las ofertas: '+error.message;return;}c.replaceChildren(node('h3',`Mis solicitudes (${data.length})`));if(!data.length)line(c,'Aún no tienes ofertas.');for(const o of data){const s=one(o.event_requests),a=node('article',null,'oferta-musico-card');a.append(node('h4',s?.event_type||'Evento musical'));line(a,'Fecha: '+fecha(s?.event_date));line(a,'Zona: '+(s?.zone||'No especificada'));line(a,'Género: '+(s?.genre||'No especificado'));line(a,'Duración: '+(s?.duration_minutes==null?'No especificada':s.duration_minutes+' minutos'));line(a,'Presupuesto del cliente: '+money(s?.budget_mxn));line(a,'Tus honorarios: '+money(o.musician_price_mxn));line(a,'Comisión MiMuR: '+money(o.musician_price_mxn==null||o.customer_total_mxn==null?null:o.customer_total_mxn-o.musician_price_mxn));line(a,'Total para el cliente: '+money(o.customer_total_mxn));line(a,'Estado: '+(o.status==='accepted'?'Aceptada':estadosOferta[o.status]||o.status));if(s?.details)line(a,'Detalles: '+s.details);if(o.musician_note)line(a,'Nota: '+o.musician_note);const r=(Array.isArray(o.bookings)?o.bookings:o.bookings?[o.bookings]:[]).find(x=>x.accepted_offer_id===o.id);if(r){const p=node('div',null,'reserva-musico');p.append(node('h4','Contratación registrada'));line(p,'Folio: '+(r.booking_folio||'Pendiente de consultar'));line(p,estadosReserva[r.status]||r.status);line(p,'Total contratado: '+money(r.agreed_total_mxn));line(p,'Tus honorarios acordados: '+money(r.musician_payout_mxn));a.append(p);}if(o.status==='pending'&&['open','matching','offers_received'].includes(s?.status)&&new Date(s.event_date)>new Date()){const p=node('div',null,'acciones-oferta'),b=button('Aceptar oferta',()=>responderOfertaMusico(o,'accepted',b,d)),d=button('Rechazar oferta',()=>responderOfertaMusico(o,'declined',b,d));p.append(b,d);a.append(p);}c.append(a);}}
+async function responderOfertaMusico(oferta, decision, aceptar, rechazar) {
+ let precio = null;
+ if (decision === 'accepted') {
+  const puntosBase = oferta.commission_bps;
+  if (!Number.isInteger(puntosBase) || puntosBase < 0 || puntosBase > 10000) {
+   alert('No pudimos verificar el porcentaje de la cotización. Actualiza tus solicitudes e inténtalo de nuevo.');
+   return;
+  }
+
+  const entrada = prompt('Ingresa tus honorarios en MXN:');
+  if (entrada === null) return;
+  precio = Number(entrada);
+  if (!/^\d+$/.test(entrada.trim()) || precio < 10 || precio > 1000000) {
+   alert('Ingresa un precio entero entre $10 y $1,000,000 MXN.');
+   return;
+  }
+
+  const comision = Math.floor(precio * puntosBase / 10000);
+  const tasa = new Intl.NumberFormat('es-MX', { style: 'percent', maximumFractionDigits: 2 }).format(puntosBase / 10000);
+  const resumen = [
+   'RESUMEN DE TU COTIZACIÓN',
+   '',
+   'Tus honorarios: ' + money(precio),
+   'Comisión MiMuR (' + tasa + '): ' + money(comision),
+   'Total para el cliente: ' + money(precio + comision),
+   '',
+   '¿Enviar cotización?'
+  ].join('\n');
+  if (!confirm(resumen)) return;
+ } else if (decision === 'declined') {
+  if (!confirm('¿Rechazar esta oferta?')) return;
+ } else {
+  return;
+ }
+
+ aceptar.disabled = rechazar.disabled = true;
+ try {
+  const { error } = await supabaseClient.rpc('responder_oferta_musico', {
+   p_offer_id: oferta.id,
+   p_decision: decision,
+   p_precio_mxn: precio
+  });
+  if (error) throw error;
+  alert(decision === 'accepted' ? '¡Cotización enviada!' : 'Oferta rechazada.');
+  await cargarSolicitudesMusico();
+ } catch (error) {
+  alert(error.message);
+  aceptar.disabled = rechazar.disabled = false;
+ }
+}
 $('verSolicitudesMusico')?.addEventListener('click',()=>{const c=$('contenidoSolicitudesMusico');if(c.hidden)cargarSolicitudesMusico();else c.hidden=true;});
 function actualizarPanelCliente(u){if($('panelCliente'))$('panelCliente').hidden=!u;if($('estadoContratacionesCliente'))$('estadoContratacionesCliente').textContent=u?'Tu cuenta está activa. Consulta tus solicitudes.':'Inicia sesión para consultar tus contrataciones.';}
 function actualizarSesion(session){const u=session?.user||null,id=u?.id||null;if(id!==sesionId){sesionId=id;epoch++;favoritos.clear();$('listaContratacionesCliente')?.replaceChildren();$('listaMisFotos')?.replaceChildren();const c=$('contenidoSolicitudesMusico');if(c){c.hidden=true;c.replaceChildren();}$('lead')?.reset();actualizarPanelMusico(null,null);render();}actualizarPanelCliente(u);if($('openAccount'))$('openAccount').textContent=u?'Mi cuenta ✓':'Mi cuenta';if($('signOut'))$('signOut').hidden=!u;if($('signIn'))$('signIn').hidden=!!u;if($('signUp'))$('signUp').hidden=!!u;if(!u&&$('leadMsg'))$('leadMsg').textContent='Inicia sesión para consultar o editar tu perfil de músico.';if(u){const e=epoch;setTimeout(async()=>{if(e!==epoch)return;await cargarMiPerfilMusico();if(e===epoch)await cargarFavoritos();},0);}}
