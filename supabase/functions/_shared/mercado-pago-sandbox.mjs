@@ -1,5 +1,9 @@
 const preferencesEndpoint = 'https://api.mercadopago.com/checkout/preferences';
 const sandboxHosts = new Set(['sandbox.mercadopago.com', 'sandbox.mercadopago.com.mx']);
+const preferenceRejectionStatuses = new Set([400, 401, 403, 422]);
+
+export class SandboxPreferenceRejected extends Error {}
+
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 
 // The caller supplies an authorized booking and a stored payment attempt.
@@ -38,7 +42,10 @@ export async function createSandboxPreference(payment, { accessToken, request, n
     })
   });
 
-  if (!response.ok) throw new Error('Mercado Pago rechazó la preferencia de prueba.');
+  if (preferenceRejectionStatuses.has(response.status)) {
+    throw new SandboxPreferenceRejected('Mercado Pago rechazó la preferencia de prueba.');
+  }
+  if (!response.ok) throw new Error('No se pudo verificar la creación de la preferencia de prueba.');
 
   const result = await response.json();
   if (typeof result?.id !== 'string' || !result.id.trim() || typeof result.sandbox_init_point !== 'string') {
