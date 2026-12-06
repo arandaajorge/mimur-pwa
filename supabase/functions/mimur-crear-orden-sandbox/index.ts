@@ -104,7 +104,11 @@ Deno.serve(async request => {
         p_failure_reason: 'Mercado Pago rechazó la preferencia de prueba.'
       });
       if (!failed.ok) throw new Error('No se pudo registrar el rechazo.');
-      return json({ error: 'Mercado Pago rechazó el checkout de prueba.' }, 502);
+      return json({
+        error: 'Mercado Pago rechazó el checkout de prueba.',
+        provider_status: error.status,
+        provider_code: error.code
+      }, 502);
     }
   } catch {
     return json({ error: 'No se pudo verificar el inicio del checkout. Actualiza el estado de la reserva.' }, 503);
