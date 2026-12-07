@@ -1,5 +1,5 @@
 
-const CACHE = "mimur-pwa-v11";
+const CACHE = "mimur-pwa-v12";
 
 const FILES = [
   "./",
@@ -17,7 +17,13 @@ const FILES = [
   "./assets/dj.webp",
   "./assets/rock-pop.webp",
   "./assets/norteno.webp",
-  "./assets/versatiles.webp"
+  "./assets/versatiles.webp",
+  "./assets/banda-regional.webp",
+  "./assets/salsa-tropical.webp",
+  "./assets/urbano.webp",
+  "./assets/jazz.webp",
+  "./assets/clasica.webp",
+  "./assets/tradicional.webp"
 ];
 
 // Archivos estáticos autorizados.

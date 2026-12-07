@@ -24,48 +24,35 @@ async function cargarMusicosAprobados(){
  if(perfilAbierto){const m=catalogo.find(x=>x.id===perfilAbierto);if(m)abrirPerfilPublicoMusico(m,false);else cerrarPerfil();}
  else if(location.hash.startsWith('#musico-')){const m=catalogo.find(x=>'#musico-'+encodeURIComponent(x.id)===location.hash);if(m)abrirPerfilPublicoMusico(m);}
 }
+const normalizarBusqueda = value => String(value || '')
+  .normalize('NFD')
+  .replace(/[\u0300-\u036f]/g, '')
+  .trim()
+  .toLowerCase();
+
+const generosPorCategoria = {
+  'Solista': ['Acústico', 'Trova', 'Balada', 'Bolero', 'Romántica'],
+  'Rock / Pop': ['Rock', 'Pop', 'Rock en español', 'Rock alternativo', 'Indie', 'Metal'],
+  'DJ y electrónica': ['DJ', 'Electrónica', 'House', 'Techno', 'EDM'],
+  'Banda y regional': ['Banda sinaloense', 'Banda de viento', 'Duranguense', 'Tierra caliente', 'Grupero', 'Regional mexicano', 'Ranchero', 'Corridos', 'Corridos tumbados'],
+  'Salsa y tropical': ['Salsa', 'Cumbia', 'Merengue', 'Sonidero', 'Son cubano', 'Reggae'],
+  'Urbano y rap': ['Reguetón', 'Urbano latino', 'Trap', 'Hip-hop / Rap'],
+  'Jazz y soul': ['Jazz', 'Blues', 'Funk', 'Disco', 'Soul'],
+  'Clásica y coral': ['Clásica', 'Ópera', 'Coral'],
+  'Música tradicional': ['Son jarocho', 'Huapango', 'Flamenco', 'World music']
+};
+
 function coincideGeneroMusical(musico, filtro) {
-  const normalizar = v =>
-    String(v || '')
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .trim()
-      .toLowerCase();
-
-  const generos = (musico.genres || []).map(normalizar);
-  const seleccionado = normalizar(filtro);
-
-  if (!seleccionado) return true;
-
-  const categorias = {
-    solista: [
-      'solista',
-      'acustico',
-      'trova',
-      'balada',
-      'bolero',
-      'romantica'
-    ],
-    'rock / pop': [
-      'rock',
-      'pop',
-      'rock en español',
-      'rock alternativo',
-      'indie'
-    ]
-  };
-
-  if (categorias[seleccionado]) {
-    return generos.some(g =>
-      categorias[seleccionado].includes(g)
-    );
-  }
-
-  return generos.includes(seleccionado);
+  if (!filtro) return true;
+  const validos = new Set([filtro, ...(generosPorCategoria[filtro] || [])].map(normalizarBusqueda));
+  return (musico.genres || []).some(genero => validos.has(normalizarBusqueda(genero)));
 }
 function render(){
- const norm=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
- const q=norm($('q')?.value),g=norm($('genre')?.value),z=norm($('zone')?.value);
+ const norm = normalizarBusqueda;
+ const genero = $('genre').value;
+ const q = norm($('q').value), z = norm($('zone').value);
+ document.querySelectorAll('[data-category]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.category === genero)));
+ $('tituloResultados').textContent = vista === 'favoritos' ? 'Mis favoritos' : genero ? 'Músicos · ' + genero : 'Músicos para tu evento';
  const filas = catalogo.filter(m => {
   if (vista === 'favoritos') {
     return favoritos.has(m.id);
@@ -84,7 +71,7 @@ function render(){
   );
 
   const coincideGenero =
-    coincideGeneroMusical(m, $('genre')?.value);
+    coincideGeneroMusical(m, genero);
 
   const coincideZona =
     !z ||
@@ -245,33 +232,22 @@ for(const id of ['q','genre','zone'])$(id)?.addEventListener(id==='q'?'input':'c
 let installEvent;window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvent=e;if($('install'))$('install').hidden=false;});if($('install'))$('install').onclick=async()=>{if(!installEvent){alert('Usa el menú del navegador y selecciona Instalar aplicación o Añadir a pantalla de inicio.');return;}installEvent.prompt();await installEvent.userChoice;installEvent=null;$('install').hidden=true;};
 if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))window.addEventListener('load',async()=>{try{const r=await navigator.serviceWorker.register('./sw.js');await r.update();document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')r.update().catch(console.warn);});}catch(error){console.warn(error);}});
 function aplicarVista(){
- const visibles={inicio:['inicio','buscar','categorias','invitacionMusico'],explorar:['buscar','resultados'],favoritos:['resultados'],solicitudes:['panelCliente','panelMusico'],cuenta:['panelMusico','registro'],perfil:['perfilPublicoMusico']}[vista]||[];
+ const visibles={inicio:['inicio','buscar','categorias','invitacionMusico'],explorar:['buscar','categorias','resultados'],favoritos:['resultados'],solicitudes:['panelCliente','panelMusico'],cuenta:['panelMusico','registro'],perfil:['perfilPublicoMusico']}[vista]||[];
  document.querySelectorAll('main > section').forEach(el=>{if(visibles.includes(el.id))el.style.removeProperty('display');else el.style.display='none';});
  $('tituloResultados').textContent=vista==='favoritos'?'Mis favoritos':'Músicos para tu evento';
  document.querySelectorAll('.bottom-nav button').forEach(b=>{if(b.dataset.view===(vista==='perfil'?retornoPerfil:vista))b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
 }
-function irVista(v){if(['favoritos','solicitudes'].includes(v)&&!sesionId){$('openAccount').click();return;}if(perfilAbierto)cerrarPerfil();vista=v;aplicarVista();render();window.scrollTo(0,0);if(v==='solicitudes'){cargarContratacionesCliente();if(!$('panelMusico').hidden)cargarSolicitudesMusico();}if(v==='cuenta'&&!sesionId)$('openAccount').click();}
+function irVista(v, destino){if(['favoritos','solicitudes'].includes(v)&&!sesionId){$('openAccount').click();return;}if(perfilAbierto)cerrarPerfil();vista=v;aplicarVista();render();if(destino)$(destino).scrollIntoView({block:'start'});else window.scrollTo(0,0);if(v==='solicitudes'){cargarContratacionesCliente();if(!$('panelMusico').hidden)cargarSolicitudesMusico();}if(v==='cuenta'&&!sesionId)$('openAccount').click();}
 document.querySelectorAll('.bottom-nav button').forEach(b=>b.onclick=()=>irVista(b.dataset.view));
 document.querySelectorAll('a[href="#inicio"]').forEach(b=>b.onclick=e=>{e.preventDefault();irVista('inicio');});
 document.querySelectorAll('a[href="#registro"]').forEach(b=>b.onclick=e=>{e.preventDefault();irVista('cuenta');$('registro').scrollIntoView();});
 $('editarPerfilMusico').addEventListener('click',()=>{irVista('cuenta');$('registro').scrollIntoView();});
-$('buscarMusicos').onclick=()=>irVista('explorar');
+$('buscarMusicos').onclick=()=>irVista('explorar','resultados');
 document.querySelectorAll('[data-category]').forEach(b => {
   b.onclick = () => {
     $('q').value = '';
-    $('zone').value = '';
-
-    const categoria = b.dataset.category;
-
-    if (categoria === 'solistas') {
-      $('genre').value = 'Solista';
-    } else if (categoria === 'rock-pop') {
-      $('genre').value = 'Rock / Pop';
-    } else {
-      $('genre').value = categoria;
-    }
-
-    irVista('explorar');
+    $('genre').value = b.dataset.category;
+    irVista('explorar', 'resultados');
   };
 });
 const observarSesion=new MutationObserver(()=>{if(!sesionId&&['solicitudes','favoritos'].includes(vista))irVista('inicio');});observarSesion.observe($('signOut'),{attributes:true,attributeFilter:['hidden']});
