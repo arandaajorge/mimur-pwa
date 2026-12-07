@@ -1,8 +1,16 @@
 <!doctype html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#101216"><meta name="description" content="Encuentra músicos para tu evento con MiMuR"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" type="image/png" href="assets/favicon.png"><link rel="stylesheet" href="styles.css"><title>MiMuR — Música que se vive</title></head>
 <body><header><a class="logo" href="#inicio"><img src="assets/logo-mimur.webp" alt="">MiMu<span>R</span></a><nav><button id="openAccount" type="button">Mi cuenta</button><button id="install" type="button" hidden>Instalar app</button></nav></header>
-<main><section id="inicio" class="hero"><div><p class="eyebrow">● MÚSICA PARA TUS MOMENTOS</p><h1><span class="title-left">Encuentra la música.</span><br><em class="title-right">Vive el momento.</em></h1><p class="lead">Cada momento tiene un sonido. Encuentra el tuyo.</p><svg class="waveform" viewBox="0 0 320 40" aria-hidden="true"><path d="M0 20H85L98 15 110 26 123 8 137 32 150 2 165 38 180 12 194 28 208 16 222 20H320" fill="none" stroke="currentColor" stroke-width="2"/></svg></div></section>
-<section id="buscar"><div class="search-panel"><p class="eyebrow">DESCUBRIR</p><h2>¿Qué quieres escuchar?</h2><div class="filters"><label>Buscar<input id="q" placeholder="Nombre, estilo o zona"></label><label>Género<select id="genre"><option value="">Todos</option><option>Mariachi</option>
+<main><section id="inicio" class="hero"><div><p class="brand-expansion">Mi Músico Reservado</p><p class="eyebrow">MÚSICA PARA TUS MOMENTOS</p><h1><span class="title-left">Encuentra músicos en vivo.</span><br><em class="title-right">Vive el momento.</em></h1><p class="lead">Encuentra y contrata artistas para tu evento, bar o restaurante.</p><svg class="waveform" viewBox="0 0 320 40" aria-hidden="true"><path d="M0 20H85L98 15 110 26 123 8 137 32 150 2 165 38 180 12 194 28 208 16 222 20H320" fill="none" stroke="currentColor" stroke-width="2"/></svg></div></section>
+<section id="buscar"><div class="search-panel"><p class="eyebrow">DESCUBRIR</p><h2>¿Qué músicos buscas para tu evento o bar?</h2><div class="filters"><label>Buscar<input id="q" placeholder="Nombre artístico, género o zona"></label><label>Género<select id="genre"><option value="">Todos</option>
+<optgroup label="Categorías"><option>DJ y electrónica</option>
+<option>Banda y regional</option>
+<option>Salsa y tropical</option>
+<option>Urbano y rap</option>
+<option>Jazz y soul</option>
+<option>Clásica y coral</option>
+<option>Música tradicional</option></optgroup>
+<option>Mariachi</option>
 <option>Norteño</option>
 <option>Banda sinaloense</option>
 <option>Banda de viento</option>
@@ -198,7 +206,59 @@
 <option>Zinacantepec, Edomex</option>
 <option>Zumpahuacán, Edomex</option>
 <option>Zumpango, Edomex</option></select></label></div><label>Fecha del evento<input id="fechaBusqueda" type="date"></label><label>Presupuesto total (MXN)<input id="presupuestoBusqueda" type="number" min="1" max="2147483647" step="1" placeholder="Ej. 3500"></label><p class="small">Fecha y presupuesto se usarán al preparar tu solicitud; no verifican disponibilidad.</p><button type="button" id="buscarMusicos" class="btn">Encontrar mi músico →</button></div></section>
-<section id="categorias"><h2>Explora por categoría</h2><div class="category-grid"><button type="button" class="category-card" data-category="solistas"><img src="assets/solistas.webp" alt="" loading="lazy"><span class="category-copy"><strong>Solistas</strong><small>Una voz, mil emociones</small></span></button><button type="button" class="category-card" data-category="Mariachi"><img src="assets/mariachis.webp" alt="" loading="lazy"><span class="category-copy"><strong>Mariachis</strong><small>Tradición que emociona</small></span></button><button type="button" class="category-card" data-category="DJ"><img src="assets/dj.webp" alt="" loading="lazy"><span class="category-copy"><strong>DJ</strong><small>Enciende la fiesta</small></span></button><button type="button" class="category-card" data-category="rock-pop"><img src="assets/rock-pop.webp" alt="" loading="lazy"><span class="category-copy"><strong>Rock / Pop</strong><small>Siente la energía</small></span></button><button type="button" class="category-card" data-category="Norteño"><img src="assets/norteno.webp" alt="" loading="lazy"><span class="category-copy"><strong>Norteños</strong><small>Música con identidad</small></span></button><button type="button" class="category-card" data-category="Grupo versátil"><img src="assets/versatiles.webp" alt="" loading="lazy"><span class="category-copy"><strong>Grupos versátiles</strong><small>Para cada celebración</small></span></button></div></section>
+<section id="categorias">
+ <h2>Encuentra músicos por género</h2>
+ <div class="category-grid">
+  <button type="button" class="category-card" data-category="Solista" aria-pressed="false">
+    <img src="assets/solistas.webp" alt="" loading="lazy">
+    <span class="category-copy"><strong>Solistas</strong><small>Voz, guitarra y formatos acústicos</small></span>
+  </button>
+  <button type="button" class="category-card" data-category="Mariachi" aria-pressed="false">
+    <img src="assets/mariachis.webp" alt="" loading="lazy">
+    <span class="category-copy"><strong>Mariachis</strong><small>Serenatas y música ranchera</small></span>
+  </button>
+  <button type="button" class="category-card" data-category="DJ y electrónica" aria-pressed="false">
+    <img src="assets/dj.webp" alt="" loading="lazy">
+    <span class="category-copy"><strong>DJ y electrónica</strong><small>House, techno y EDM</small></span>
+  </button>
+  <button type="button" class="category-card" data-category="Rock / Pop" aria-pressed="false">
+    <img src="assets/rock-pop.webp" alt="" loading="lazy">
+    <span class="category-copy"><strong>Rock y pop</strong><small>Indie, rock en español y metal</small></span>
+  </button>
+  <button type="button" class="category-card" data-category="Norteño" aria-pressed="false">
+    <img src="assets/norteno.webp" alt="" loading="lazy">
+    <span class="category-copy"><strong>Norteños</strong><small>Acordeón y bajo sexto</small></span>
+  </button>
+  <button type="button" class="category-card" data-category="Grupo versátil" aria-pressed="false">
+    <img src="assets/versatiles.webp" alt="" loading="lazy">
+    <span class="category-copy"><strong>Grupos versátiles</strong><small>Repertorio para distintos públicos</small></span>
+  </button>
+  <button type="button" class="category-card" data-category="Banda y regional" aria-pressed="false">
+    <img src="assets/banda-regional.webp" alt="" loading="lazy">
+    <span class="category-copy"><strong>Banda y regional</strong><small>Sinaloense, viento y corridos</small></span>
+  </button>
+  <button type="button" class="category-card" data-category="Salsa y tropical" aria-pressed="false">
+    <img src="assets/salsa-tropical.webp" alt="" loading="lazy">
+    <span class="category-copy"><strong>Salsa y tropical</strong><small>Cumbia, merengue y son cubano</small></span>
+  </button>
+  <button type="button" class="category-card" data-category="Urbano y rap" aria-pressed="false">
+    <img src="assets/urbano.webp" alt="" loading="lazy">
+    <span class="category-copy"><strong>Urbano y rap</strong><small>Reguetón, hip-hop y trap</small></span>
+  </button>
+  <button type="button" class="category-card" data-category="Jazz y soul" aria-pressed="false">
+    <img src="assets/jazz.webp" alt="" loading="lazy">
+    <span class="category-copy"><strong>Jazz y soul</strong><small>Jazz, blues y funk</small></span>
+  </button>
+  <button type="button" class="category-card" data-category="Clásica y coral" aria-pressed="false">
+    <img src="assets/clasica.webp" alt="" loading="lazy">
+    <span class="category-copy"><strong>Clásica y coral</strong><small>Cuartetos de cuerdas, ópera y coros</small></span>
+  </button>
+  <button type="button" class="category-card" data-category="Música tradicional" aria-pressed="false">
+    <img src="assets/tradicional.webp" alt="" loading="lazy">
+    <span class="category-copy"><strong>Música tradicional</strong><small>Son jarocho, huapango y flamenco</small></span>
+  </button>
+ </div>
+</section>
 <section id="resultados"><h2 id="tituloResultados">Músicos para tu evento</h2><p id="avisoCatalogo" role="status" hidden></p><div id="musicians" class="grid"></div><p id="empty" hidden>No encontramos perfiles con esos filtros.</p></section>
 <section class="artist-cta" id="invitacionMusico"><h2>Tu talento merece un escenario.</h2><p>Forma parte de la comunidad de artistas MiMuR.</p><a class="btn" href="#registro">Soy músico →</a></section>
 <section id="panelCliente" class="join" hidden><div><p class="eyebrow">MI MIMUR</p><h2>Mis contrataciones</h2><p>Consulta tus solicitudes, cotizaciones y próximas contrataciones.</p></div><div class="panel-cliente-content"><div class="panel-cliente-actions"><button type="button" id="actualizarContratacionesCliente" class="btn secondary">Actualizar mis solicitudes</button></div><p id="estadoContratacionesCliente" role="status" aria-live="polite"></p><div id="listaContratacionesCliente"></div></div></section>
