@@ -216,11 +216,11 @@ export async function handleSandboxPaymentWebhook(request, options) {
       ? await readSandboxOrder(resourceId, options)
       : await readSandboxPayment(resourceId, options);
     const attempt = await options.findAttempt(resource.external_reference);
-    if (!attempt) return new Response(null, { status: 204 });
+    if (!attempt) return new Response(null, { status: 200 });
 
     const result = isOrder ? assessSandboxOrder(resource, attempt) : assessSandboxPayment(resource, attempt);
     if (result.eligible) await options.confirmPayment(attempt, result.paymentId);
-    return new Response(null, { status: 204 });
+    return new Response(null, { status: 200 });
   } catch {
     // Return a retryable status. Never send provider payloads or secrets to the caller.
     return new Response(null, { status: 503 });
