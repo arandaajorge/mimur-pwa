@@ -120,13 +120,65 @@ export async function verifySandboxPayment(paymentId, expected, options) {
   return assessSandboxPayment(await readSandboxPayment(paymentId, options), expected);
 }
 
-// Use only the signed query parameter as the payment identifier.
+const sandboxOrderId = /^ORDTST[A-Z0-9]{16,40}$/;
+const orderPaymentId = /^PAY[A-Z0-9]{16,40}$/;
+
+async function readSandboxOrder(id, { accessToken, collectorId, request }) {
+  const merchant = providerId(collectorId?.trim?.() ?? collectorId);
+  if (!accessToken?.trim() || !merchant || !sandboxOrderId.test(id)) {
+    throw new Error('La consulta de órdenes de prueba no está configurada.');
+  }
+
+  const response = await request('https://api.mercadopago.com/v1/orders/' + id, {
+    method: 'GET',
+    redirect: 'error',
+    headers: { Authorization: 'Bearer ' + accessToken }
+  });
+  if (!response.ok) throw new Error('No se pudo consultar la orden de prueba.');
+
+  const order = await response.json();
+  if (order?.id !== id || providerId(order.user_id) !== merchant ||
+      order.currency !== 'MXN' || typeof order.external_reference !== 'string' ||
+      !uuid.test(order.external_reference)) {
+    throw new Error('La orden de prueba no coincide con el vendedor o el intento.');
+  }
+  return order;
+}
+
+function assessSandboxOrder(order, expected) {
+  const deadline = Date.parse(expected.deadline);
+  const amount = expected.amountMxn;
+  if (!Number.isSafeInteger(amount) || amount <= 0 || !Number.isFinite(deadline) ||
+      order.external_reference !== expected.attemptId) {
+    throw new Error('Los datos del intento de pago no son válidos.');
+  }
+
+  const amountMatches = value => [String(amount), amount + '.0', amount + '.00'].includes(String(value));
+  const payments = order.transactions?.payments;
+  if (order.status !== 'processed' || order.status_detail !== 'accredited' ||
+      !amountMatches(order.total_amount) || !amountMatches(order.total_paid_amount) ||
+      order.transactions?.refunds?.length || order.transactions?.chargebacks?.length ||
+      !Array.isArray(payments) || payments.length !== 1) return { eligible: false };
+
+  const [transaction] = payments;
+  // An update after the deadline may be unrelated to approval. Leave it for review.
+  const updatedAt = Date.parse(order.last_updated_date);
+  if (!transaction || typeof transaction.id !== 'string' || !orderPaymentId.test(transaction.id) ||
+      transaction.status !== 'processed' || transaction.status_detail !== 'accredited' ||
+      !amountMatches(transaction.paid_amount) || !Number.isFinite(updatedAt) || updatedAt >= deadline) {
+    return { eligible: false };
+  }
+
+  return { eligible: true, paymentId: transaction.id };
+}
+
+// Use only the signed query parameter as the resource identifier.
 // The notification body is not part of Mercado Pago's signed manifest.
 export async function authenticatePaymentWebhook(request, secret) {
   if (request.method !== 'POST' || typeof secret !== 'string' || !secret.trim()) return null;
 
   const ids = new URL(request.url).searchParams.getAll('data.id');
-  const id = ids.length === 1 ? providerId(ids[0]) : null;
+  const id = ids.length === 1 ? providerId(ids[0]) || (sandboxOrderId.test(ids[0]) ? ids[0] : null) : null;
   const requestId = request.headers.get('x-request-id');
   const signature = request.headers.get('x-signature');
   if (!id || !requestId || !/^[A-Za-z0-9._-]{1,128}$/.test(requestId) || !signature) return null;
@@ -145,7 +197,7 @@ export async function authenticatePaymentWebhook(request, secret) {
   const key = await crypto.subtle.importKey(
     'raw', encoder.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['verify']
   );
-  const manifest = encoder.encode(`id:${id};request-id:${requestId};ts:${timestamp};`);
+  const manifest = encoder.encode(`id:${id.toLowerCase()};request-id:${requestId};ts:${timestamp};`);
   const bytes = Uint8Array.from(digest.match(/../g), pair => Number.parseInt(pair, 16));
   return await crypto.subtle.verify('HMAC', key, bytes, manifest) ? id : null;
 }
@@ -156,14 +208,17 @@ export async function handleSandboxPaymentWebhook(request, options) {
   if (!options.secret) return new Response(null, { status: 503 });
 
   try {
-    const paymentId = await authenticatePaymentWebhook(request, options.secret);
-    if (!paymentId) return new Response(null, { status: 401 });
+    const resourceId = await authenticatePaymentWebhook(request, options.secret);
+    if (!resourceId) return new Response(null, { status: 401 });
 
-    const payment = await readSandboxPayment(paymentId, options);
-    const attempt = await options.findAttempt(payment.external_reference);
+    const isOrder = sandboxOrderId.test(resourceId);
+    const resource = isOrder
+      ? await readSandboxOrder(resourceId, options)
+      : await readSandboxPayment(resourceId, options);
+    const attempt = await options.findAttempt(resource.external_reference);
     if (!attempt) return new Response(null, { status: 204 });
 
-    const result = assessSandboxPayment(payment, attempt);
+    const result = isOrder ? assessSandboxOrder(resource, attempt) : assessSandboxPayment(resource, attempt);
     if (result.eligible) await options.confirmPayment(attempt, result.paymentId);
     return new Response(null, { status: 204 });
   } catch {
