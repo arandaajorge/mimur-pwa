@@ -111,13 +111,21 @@ function abrirPerfilPublicoMusico(m,scroll=true){if(!m||!$('perfilPublicoMusico'
  actualizarBotonFavorito();$('perfilPublicoFavorito').onclick=()=>alternarFavorito(m.id);$('perfilPublicoCompartir').onclick=async()=>{const url=location.origin+location.pathname+'#musico-'+encodeURIComponent(m.id);try{if(navigator.share)await navigator.share({title:m.name,text:'Conoce este artista en MiMuR',url});else if(navigator.clipboard){await navigator.clipboard.writeText(url);alert('Enlace copiado.');}else prompt('Copia el enlace:',url);}catch(e){if(e.name!=='AbortError')alert('No se pudo compartir.');}};$('perfilPublicoSolicitar').onclick=()=>{cerrarPerfil();openRequest(m);};$('perfilPublicoResenas').textContent='Aún no hay reseñas verificadas para este músico.';p.hidden=false;history.replaceState(null,'','#musico-'+encodeURIComponent(m.id));if(scroll)p.scrollIntoView({behavior:'smooth',block:'start'});
 }
 $('volverCatalogoMusicos')?.addEventListener('click',()=>{cerrarPerfil();$('musicians').scrollIntoView({behavior:'smooth'});});
-function actualizarPanelMusico(p,u){if($('panelMusico'))$('panelMusico').hidden=!(p&&u);if(p&&$('estadoPerfilMusico'))$('estadoPerfilMusico').textContent=`Bienvenido, ${p.artist_name}. Tu perfil ${p.approved?'está aprobado':'está pendiente de aprobación'}.`;}
+function actualizarPanelMusico(perfil, usuario) {
+ const tienePerfil = Boolean(perfil && usuario);
+ $('panelMusico').hidden = !tienePerfil;
+ $('accountArtistAction').textContent = tienePerfil ? 'Ver o editar mi perfil artístico' : 'Crear perfil artístico';
+ if (tienePerfil) {
+  $('estadoPerfilMusico').textContent = perfil.approved
+   ? `${perfil.artist_name} · Publicado en Descubrir`
+   : `${perfil.artist_name} · En revisión`;
+ }
+}
 async function cargarMiPerfilMusico(){const e=epoch,u=await getUser(),f=$('lead'),msg=$('leadMsg');if(e!==epoch)return;if(!u){actualizarPanelMusico(null,null);return;}const {data:p,error}=await supabaseClient.from('musicians').select('*').eq('user_id',u.id).maybeSingle();if(e!==epoch||u.id!==sesionId)return;if(error||!p){msg.textContent=error?'No se pudo cargar tu perfil.':'Todavía no tienes un perfil de músico.';actualizarPanelMusico(null,u);return;}const campos={name:p.artist_name,phone:p.phone,zone:p.zone,genre:p.genres?.[0],video:p.video_url,eventPrice:p.event_price_mxn??p.minimum_price_mxn,hourlyPrice:p.hourly_price_mxn,pricingNotes:p.pricing_notes,bio:p.bio,experience:p.experience,repertoire:p.repertoire,members:p.members,equipment:p.equipment,services:p.services,photo_urls:p.photo_urls};for(const [k,v] of Object.entries(campos))if(f.elements[k])f.elements[k].value=Array.isArray(v)?v.join('\n'):v??'';f.elements.emergency.checked=p.emergency_opt_in===true;
  const lista=$('listaMisFotos');if(lista){lista.replaceChildren();for(const url of p.photo_urls||[]){const c=node('div'),img=node('img');img.src=url;img.alt='Fotografía del músico';img.loading='lazy';img.style.cssText='width:130px;height:130px;object-fit:cover;border-radius:12px';c.style.cssText='display:inline-flex;flex-direction:column;gap:8px;margin:8px';const b=button('Eliminar foto',async()=>{if(!confirm('¿Eliminar esta fotografía?'))return;b.disabled=true;try{const actual=await getUser();if(actual?.id!==u.id||e!==epoch)throw new Error('La sesión cambió.');const {data:actualPerfil,error:err}=await supabaseClient.from('musicians').select('photo_urls').eq('user_id',u.id).single();if(err)throw err;const {error}=await supabaseClient.from('musicians').update({photo_urls:(actualPerfil.photo_urls||[]).filter(x=>x!==url)}).eq('user_id',u.id);if(error)throw error;const parsed=httpsUrl(url),prefix='/storage/v1/object/public/musician-photos/';if(parsed?.origin===new URL(SUPABASE_URL).origin&&parsed.pathname.startsWith(prefix)){const path=decodeURIComponent(parsed.pathname.slice(prefix.length));if(path.startsWith(u.id+'/')){const {error}=await supabaseClient.storage.from('musician-photos').remove([path]);if(error)console.warn('Archivo no eliminado',error);}}await cargarMiPerfilMusico();await cargarMusicosAprobados();}catch(error){alert(error.message);}finally{b.disabled=false;}});c.append(img,b);lista.append(c);}}
  msg.textContent=p.approved?'Tu perfil está aprobado. Puedes editar tus datos.':'Tu perfil está pendiente de aprobación.';actualizarPanelMusico(p,u);
 }
 $('lead').onsubmit=async e=>{e.preventDefault();const f=e.currentTarget,b=f.querySelector('[type="submit"]'),msg=$('leadMsg');if(b?.disabled||!f.reportValidity())return;if(b)b.disabled=true;let subidos=[],guardado=false;try{const u=await getUser();if(!u)throw new Error('Inicia sesión en Mi cuenta.');const d=Object.fromEntries(new FormData(f));const lista=v=>String(v||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean);const tarifa=v=>{if(v==null||String(v).trim()==='')return null;const n=Number(v);if(!Number.isInteger(n)||n<10||n>1000000)throw new Error('Las tarifas deben estar entre $10 y $1,000,000 MXN, sin decimales.');return n;};const event=tarifa(d.eventPrice),hour=tarifa(d.hourlyPrice);const {data:p,error}=await supabaseClient.from('musicians').select('id,photo_urls').eq('user_id',u.id).maybeSingle();if(error)throw error;const archivos=Array.from(f.elements.photo_files?.files||[]);if(archivos.length>10)throw new Error('Máximo 10 fotografías por vez.');for(const a of archivos)if(!a.type.startsWith('image/')||a.size>10*1024*1024)throw new Error('Solo imágenes de hasta 10 MB.');const fotos=[...(p?.photo_urls||[])];for(const a of archivos){const path=u.id+'/'+crypto.randomUUID()+'-'+a.name.replace(/[^a-zA-Z0-9._-]/g,'_');const {error}=await supabaseClient.storage.from('musician-photos').upload(path,a,{contentType:a.type,upsert:false});if(error)throw error;subidos.push(path);fotos.push(supabaseClient.storage.from('musician-photos').getPublicUrl(path).data.publicUrl);}const perfil={artist_name:d.name.trim(),phone:d.phone.trim(),genres:[d.genre],zone:d.zone.trim(),video_url:d.video.trim(),bio:(d.bio||'').trim(),experience:(d.experience||'').trim(),repertoire:lista(d.repertoire),members:lista(d.members),equipment:(d.equipment||'').trim(),services:lista(d.services),event_price_mxn:event,hourly_price_mxn:hour,minimum_price_mxn:event,pricing_notes:(d.pricingNotes||'').trim(),emergency_opt_in:f.elements.emergency.checked,photo_urls:fotos};msg.textContent='Guardando perfil...';const r=await (p?supabaseClient.from('musicians').update(perfil).eq('user_id',u.id):supabaseClient.from('musicians').insert({...perfil,user_id:u.id})).select('id').single();if(r.error)throw r.error;guardado=true;if(f.elements.photo_files)f.elements.photo_files.value='';await cargarMiPerfilMusico();await cargarMusicosAprobados();msg.textContent=p?'¡Perfil actualizado correctamente!':'¡Perfil registrado! Pendiente de aprobación.';}catch(error){if(!guardado&&subidos.length)await supabaseClient.storage.from('musician-photos').remove(subidos);msg.textContent='Error al guardar: '+error.message;}finally{if(b)b.disabled=false;}};
-$('editarPerfilMusico')?.addEventListener('click',()=>$('registro')?.scrollIntoView({behavior:'smooth'}));
 function openRequest(m){if(!m)return;$('requestTitle').textContent='Solicitar músicos compatibles con '+m.genre;$('requestForm').elements.musicianId.value=m.id;$('requestMsg').textContent='La solicitud se distribuirá por género y zona; no es exclusiva de este artista.';const f=$('requestForm');f.hidden=false;$('requestResult').hidden=true;if(!f.elements.date.value)f.elements.date.value=$('fechaBusqueda').value;if(!f.elements.budget.value)f.elements.budget.value=$('presupuestoBusqueda').value;if(!f.elements.eventZone.value)f.elements.eventZone.value=$('zone').value||m.zone;$('request').showModal();}
 const requestDialog=$('request'), closeRequest=$('close');
 closeRequest.onclick=()=>requestDialog.close();
@@ -214,16 +222,60 @@ async function cargarSolicitudesMusico(){const c=$('contenidoSolicitudesMusico')
 async function responderOfertaMusico(id,decision,b,d){let precio=null;if(decision==='accepted'){const entrada=prompt('Ingresa tus honorarios en MXN:');if(entrada===null)return;if(!/^\d+$/.test(entrada.trim())||Number(entrada)<10||Number(entrada)>1000000){alert('Ingresa un precio entero entre $10 y $1,000,000 MXN.');return;}precio=Number(entrada);const comision=Math.floor(precio/10);if(!confirm(`RESUMEN DE TU COTIZACIÓN\n\nTus honorarios: ${money(precio)}\nComisión MiMuR (10 %): ${money(comision)}\nTotal para el cliente: ${money(precio+comision)}\n\n¿Enviar cotización?`))return;}else if(decision==='declined'){if(!confirm('¿Rechazar esta oferta?'))return;}else return;b.disabled=d.disabled=true;try{const {error}=await supabaseClient.rpc('responder_oferta_musico',{p_offer_id:id,p_decision:decision,p_precio_mxn:precio});if(error)throw error;alert(decision==='accepted'?'¡Cotización enviada!':'Oferta rechazada.');await cargarSolicitudesMusico();}catch(error){alert(error.message);b.disabled=d.disabled=false;}}
 $('verSolicitudesMusico')?.addEventListener('click',()=>{const c=$('contenidoSolicitudesMusico');if(c.hidden)cargarSolicitudesMusico();else c.hidden=true;});
 function actualizarPanelCliente(u){if($('panelCliente'))$('panelCliente').hidden=!u;if($('estadoContratacionesCliente'))$('estadoContratacionesCliente').textContent=u?'Tu cuenta está activa. Consulta tus solicitudes.':'Inicia sesión para consultar tus contrataciones.';}
-function actualizarSesion(session){const u=session?.user||null,id=u?.id||null;if(id!==sesionId){sesionId=id;epoch++;favoritos.clear();$('listaContratacionesCliente')?.replaceChildren();$('listaMisFotos')?.replaceChildren();const c=$('contenidoSolicitudesMusico');if(c){c.hidden=true;c.replaceChildren();}$('lead')?.reset();actualizarPanelMusico(null,null);render();}actualizarPanelCliente(u);if($('openAccount'))$('openAccount').textContent=u?'Mi cuenta ✓':'Mi cuenta';if($('signOut'))$('signOut').hidden=!u;if($('signIn'))$('signIn').hidden=!!u;if($('signUp'))$('signUp').hidden=!!u;if(!u&&$('leadMsg'))$('leadMsg').textContent='Inicia sesión para consultar o editar tu perfil de músico.';if(u){const e=epoch;setTimeout(async()=>{if(e!==epoch)return;await cargarMiPerfilMusico();if(e===epoch)await cargarFavoritos();},0);}}
+function actualizarSesion(session){const u=session?.user||null,id=u?.id||null;if(id!==sesionId){sesionId=id;epoch++;favoritos.clear();$('listaContratacionesCliente')?.replaceChildren();$('listaMisFotos')?.replaceChildren();const c=$('contenidoSolicitudesMusico');if(c){c.hidden=true;c.replaceChildren();}$('lead')?.reset();actualizarPanelMusico(null,null);render();}actualizarPanelCliente(u);if($('openAccount'))$('openAccount').textContent=u?'Mi cuenta ✓':'Mi cuenta';if($('signOut'))$('signOut').hidden=!u;$('accountAccess').hidden=!!u;if($('signIn'))$('signIn').hidden=!!u;if($('signUp'))$('signUp').hidden=!!u;if(!u&&$('leadMsg'))$('leadMsg').textContent='Inicia sesión para consultar o editar tu perfil de músico.';if(u){const e=epoch;setTimeout(async()=>{if(e!==epoch)return;await cargarMiPerfilMusico();if(e===epoch)await cargarFavoritos();},0);}}
 const authForm=$('authForm'),authMsg=$('authMsg'),account=$('accountDialog');
-$('openAccount')?.addEventListener('click',()=>account.showModal());$('closeAccount')?.addEventListener('click',()=>account.close());account?.addEventListener('click',e=>{if(e.target===account)account.close();});
+let destinoCuenta = null;
+
+function mostrarOpcionesCuenta() {
+ destinoCuenta = null;
+ $('accountChoices').hidden = false;
+ authForm.hidden = true;
+ authForm.elements.password.value = '';
+ authMsg.textContent = '';
+}
+
+function mostrarAccesoCuenta(destino) {
+ destinoCuenta = destino;
+ $('accountChoices').hidden = true;
+ authForm.hidden = false;
+ $('authPurpose').textContent = destino === 'cuenta' ? 'Accede para crear tu perfil artístico'
+  : destino === 'explorar' ? 'Accede para contratar músicos' : 'Crear cuenta o iniciar sesión';
+ authMsg.textContent = '';
+ authForm.elements.email.focus();
+}
+
+function elegirUsoCuenta(destino) {
+ if (!sesionId) {
+  mostrarAccesoCuenta(destino);
+  return;
+ }
+ account.close();
+ irVista(destino, destino === 'cuenta' ? 'registro' : undefined);
+}
+
+function abrirMiCuenta(destino = null) {
+ mostrarOpcionesCuenta();
+ if (!account.open) account.showModal();
+ if (destino) mostrarAccesoCuenta(destino);
+}
+
+$('openAccount').addEventListener('click', () => abrirMiCuenta());
+$('closeAccount').addEventListener('click', () => account.close());
+$('accountBack').addEventListener('click', () => {
+ mostrarOpcionesCuenta();
+ $('accountHire').focus();
+});
+$('accountHire').addEventListener('click', () => elegirUsoCuenta('explorar'));
+$('accountArtist').addEventListener('click', () => elegirUsoCuenta('cuenta'));
+$('accountAccess').addEventListener('click', () => mostrarAccesoCuenta(null));
+account.addEventListener('click', e => { if (e.target === account) account.close(); });
 async function autenticar(registro){
  if(!authForm.elements.email.reportValidity()||!authForm.elements.password.reportValidity())return;
  const email=authForm.elements.email.value.trim(),password=authForm.elements.password.value;
  const botones=[$('signUp'),$('signIn')];if(botones.some(b=>b.disabled))return;
  if(registro){const requisitos=[];if(Array.from(password).length<12)requisitos.push('al menos 12 caracteres');if(!/[A-Z]/.test(password))requisitos.push('una letra mayúscula');if(!/[a-z]/.test(password))requisitos.push('una letra minúscula');if(!/[0-9]/.test(password))requisitos.push('un número');if(!/[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?`~]/.test(password))requisitos.push('un símbolo especial');if(requisitos.length){authMsg.textContent='Tu contraseña debe incluir: '+requisitos.join(', ')+'.';return;}}
  botones.forEach(b=>b.disabled=true);authMsg.textContent=registro?'Creando cuenta...':'Iniciando sesión...';
- try{const r=registro?await supabaseClient.auth.signUp({email,password,options:{data:{display_name:email.split('@')[0]}}}):await supabaseClient.auth.signInWithPassword({email,password});if(r.error)throw r.error;if(r.data.session){actualizarSesion(r.data.session);authMsg.textContent='¡Bienvenido a MiMuR!';account.close();}else authMsg.textContent='Registro recibido. Revisa tu correo para confirmar la cuenta.';authForm.elements.password.value='';}catch(error){authMsg.textContent=({weak_password:'La contraseña no cumple los requisitos de seguridad de MiMuR.',invalid_credentials:'El correo electrónico o la contraseña son incorrectos.',email_not_confirmed:'Debes confirmar tu correo electrónico antes de iniciar sesión.'})[error.code]||'Error: '+error.message;}finally{botones.forEach(b=>b.disabled=false);}
+ try{const r=registro?await supabaseClient.auth.signUp({email,password,options:{data:{display_name:email.split('@')[0]}}}):await supabaseClient.auth.signInWithPassword({email,password});if(r.error)throw r.error;if(r.data.session){const destino=destinoCuenta;actualizarSesion(r.data.session);authMsg.textContent='¡Bienvenido a MiMuR!';account.close();if(destino)irVista(destino,destino==='cuenta'?'registro':undefined);}else authMsg.textContent='Registro recibido. Revisa tu correo para confirmar la cuenta.';authForm.elements.password.value='';}catch(error){authMsg.textContent=({weak_password:'La contraseña no cumple los requisitos de seguridad de MiMuR.',invalid_credentials:'El correo electrónico o la contraseña son incorrectos.',email_not_confirmed:'Debes confirmar tu correo electrónico antes de iniciar sesión.'})[error.code]||'Error: '+error.message;}finally{botones.forEach(b=>b.disabled=false);}
 }
 authForm.addEventListener('submit',e=>{e.preventDefault();if(!sesionId)autenticar(false);});
 $('signUp')?.addEventListener('click',()=>autenticar(true));$('signIn')?.addEventListener('click',()=>autenticar(false));$('signOut')?.addEventListener('click',async()=>{const b=$('signOut');b.disabled=true;try{const {error}=await supabaseClient.auth.signOut();if(error)throw error;actualizarSesion(null);account.close();authMsg.textContent='Has cerrado sesión correctamente.';}catch(error){authMsg.textContent=error.message;}finally{b.disabled=false;}});
@@ -237,11 +289,18 @@ function aplicarVista(){
  $('tituloResultados').textContent=vista==='favoritos'?'Mis favoritos':'Músicos para tu evento';
  document.querySelectorAll('.bottom-nav button').forEach(b=>{if(b.dataset.view===(vista==='perfil'?retornoPerfil:vista))b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
 }
-function irVista(v, destino){if(['favoritos','solicitudes'].includes(v)&&!sesionId){$('openAccount').click();return;}if(perfilAbierto)cerrarPerfil();vista=v;aplicarVista();render();if(destino)$(destino).scrollIntoView({block:'start'});else window.scrollTo(0,0);if(v==='solicitudes'){cargarContratacionesCliente();if(!$('panelMusico').hidden)cargarSolicitudesMusico();}if(v==='cuenta'&&!sesionId)$('openAccount').click();}
-document.querySelectorAll('.bottom-nav button').forEach(b=>b.onclick=()=>irVista(b.dataset.view));
+function irVista(v, destino){if(['favoritos','solicitudes','cuenta'].includes(v)&&!sesionId){abrirMiCuenta(v);return;}if(perfilAbierto)cerrarPerfil();vista=v;aplicarVista();render();if(destino)$(destino).scrollIntoView({block:'start'});else window.scrollTo(0,0);if(v==='solicitudes'){cargarContratacionesCliente();if(!$('panelMusico').hidden)cargarSolicitudesMusico();} }
+document.querySelectorAll('.bottom-nav button').forEach(b => {
+ b.onclick = () => {
+  if (b.dataset.view === 'cuenta') abrirMiCuenta();
+  else irVista(b.dataset.view);
+ };
+});
 document.querySelectorAll('a[href="#inicio"]').forEach(b=>b.onclick=e=>{e.preventDefault();irVista('inicio');});
-document.querySelectorAll('a[href="#registro"]').forEach(b=>b.onclick=e=>{e.preventDefault();irVista('cuenta');$('registro').scrollIntoView();});
-$('editarPerfilMusico').addEventListener('click',()=>{irVista('cuenta');$('registro').scrollIntoView();});
+document.querySelectorAll('a[href="#registro"]').forEach(b => {
+ b.onclick = e => { e.preventDefault(); irVista('cuenta', 'registro'); };
+});
+$('editarPerfilMusico').addEventListener('click', () => irVista('cuenta', 'registro'));
 $('buscarMusicos').onclick=()=>irVista('explorar','resultados');
 document.querySelectorAll('[data-category]').forEach(b => {
   b.onclick = () => {
@@ -250,5 +309,5 @@ document.querySelectorAll('[data-category]').forEach(b => {
     irVista('explorar', 'resultados');
   };
 });
-const observarSesion=new MutationObserver(()=>{if(!sesionId&&['solicitudes','favoritos'].includes(vista))irVista('inicio');});observarSesion.observe($('signOut'),{attributes:true,attributeFilter:['hidden']});
+const observarSesion=new MutationObserver(()=>{if(!sesionId&&['solicitudes','favoritos','cuenta'].includes(vista))irVista('inicio');});observarSesion.observe($('signOut'),{attributes:true,attributeFilter:['hidden']});
 aplicarVista();render();cargarMusicosAprobados();
