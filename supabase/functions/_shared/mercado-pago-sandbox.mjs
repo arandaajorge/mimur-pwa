@@ -197,7 +197,7 @@ export async function authenticatePaymentWebhook(request, secret) {
   const key = await crypto.subtle.importKey(
     'raw', encoder.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['verify']
   );
-  const manifest = encoder.encode(`id:${id};request-id:${requestId};ts:${timestamp};`);
+  const manifest = encoder.encode(`id:${id.toLowerCase()};request-id:${requestId};ts:${timestamp};`);
   const bytes = Uint8Array.from(digest.match(/../g), pair => Number.parseInt(pair, 16));
   return await crypto.subtle.verify('HMAC', key, bytes, manifest) ? id : null;
 }
