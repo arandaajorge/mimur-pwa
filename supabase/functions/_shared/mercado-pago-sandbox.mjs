@@ -174,24 +174,31 @@ function assessSandboxOrder(order, expected) {
 
 // Use only the signed query parameter as the resource identifier.
 // The notification body is not part of Mercado Pago's signed manifest.
-export async function authenticatePaymentWebhook(request, secret) {
+export async function authenticatePaymentWebhook(request, secret, onRejection = () => {}) {
+  const reject = reason => {
+    onRejection(reason);
+    return null;
+  };
   if (request.method !== 'POST' || typeof secret !== 'string' || !secret.trim()) return null;
 
   const ids = new URL(request.url).searchParams.getAll('data.id');
   const id = ids.length === 1 ? providerId(ids[0]) || (sandboxOrderId.test(ids[0]) ? ids[0] : null) : null;
   const requestId = request.headers.get('x-request-id');
   const signature = request.headers.get('x-signature');
-  if (!id || !requestId || !/^[A-Za-z0-9._-]{1,128}$/.test(requestId) || !signature) return null;
+  if (!id) return reject('invalid_resource_id');
+  if (!signature) return reject('missing_signature');
+  if (!requestId) return reject('missing_request_id');
+  if (!/^[A-Za-z0-9._-]{1,128}$/.test(requestId)) return reject('invalid_request_id');
 
   const fields = new Map();
   for (const part of signature.split(',')) {
     const match = /^(ts|v1)=([^=\s]+)$/.exec(part.trim());
-    if (!match || fields.has(match[1])) return null;
+    if (!match || fields.has(match[1])) return reject('invalid_signature_format');
     fields.set(match[1], match[2]);
   }
   const timestamp = fields.get('ts') || '';
   const digest = fields.get('v1') || '';
-  if (!/^\d{10,13}$/.test(timestamp) || !/^[a-f0-9]{64}$/i.test(digest)) return null;
+  if (!/^\d{10,13}$/.test(timestamp) || !/^[a-f0-9]{64}$/i.test(digest)) return reject('invalid_signature_format');
 
   const encoder = new TextEncoder();
   const key = await crypto.subtle.importKey(
@@ -199,7 +206,7 @@ export async function authenticatePaymentWebhook(request, secret) {
   );
   const manifest = encoder.encode(`id:${id.toLowerCase()};request-id:${requestId};ts:${timestamp};`);
   const bytes = Uint8Array.from(digest.match(/../g), pair => Number.parseInt(pair, 16));
-  return await crypto.subtle.verify('HMAC', key, bytes, manifest) ? id : null;
+  return await crypto.subtle.verify('HMAC', key, bytes, manifest) ? id : reject('signature_mismatch');
 }
 
 // The confirmation callback must use the atomic, idempotent reservation RPC.
@@ -208,7 +215,7 @@ export async function handleSandboxPaymentWebhook(request, options) {
   if (!options.secret) return new Response(null, { status: 503 });
 
   try {
-    const resourceId = await authenticatePaymentWebhook(request, options.secret);
+    const resourceId = await authenticatePaymentWebhook(request, options.secret, options.onAuthenticationRejection);
     if (!resourceId) return new Response(null, { status: 401 });
 
     const isOrder = sandboxOrderId.test(resourceId);

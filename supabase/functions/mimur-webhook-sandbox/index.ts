@@ -70,6 +70,7 @@ Deno.serve(request => {
   }
 
   return handleSandboxPaymentWebhook(request, {
-    accessToken, collectorId, secret, request: fetch, findAttempt, confirmPayment
+    accessToken, collectorId, secret, request: fetch, findAttempt, confirmPayment,
+    onAuthenticationRejection: (reason: string) => console.warn("Mercado Pago sandbox webhook authentication rejected:", reason)
   });
 });
