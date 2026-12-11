@@ -75,7 +75,7 @@ function providerId(value) {
   return /^[1-9]\d{0,19}$/.test(id) ? id : null;
 }
 
-async function readSandboxPayment(paymentId, { accessToken, collectorId, request }) {
+async function readSandboxPayment(paymentId, { accessToken, collectorId, request }, merchantOrder = null) {
   const id = providerId(paymentId);
   const merchant = providerId(collectorId);
   if (typeof accessToken !== 'string' || !accessToken.trim() || !merchant || typeof request !== 'function') {
@@ -91,12 +91,43 @@ async function readSandboxPayment(paymentId, { accessToken, collectorId, request
   if (!response.ok) throw new Error('No se pudo consultar el pago de prueba en Mercado Pago.');
 
   const payment = await response.json();
-  if (payment?.live_mode !== false || providerId(payment.id) !== id ||
+  if (!payment || providerId(payment.id) !== id ||
       providerId(payment.collector_id) !== merchant || typeof payment.external_reference !== 'string' ||
       !uuid.test(payment.external_reference) || payment.currency_id !== 'MXN') {
     throw new Error('El pago de prueba no coincide con el intento registrado.');
   }
+  if (payment.live_mode !== false) {
+    if (!merchantOrder || payment.external_reference !== merchantOrder.external_reference ||
+        providerId(payment.order?.id) !== providerId(merchantOrder.id)) {
+      throw new Error('El pago no tiene una orden comercial de prueba vinculada.');
+    }
+    await verifySandboxMerchantPreference(merchantOrder, payment, { accessToken, collectorId, request });
+  }
   return payment;
+}
+
+async function verifySandboxMerchantPreference(order, payment, { accessToken, collectorId, request }) {
+  const id = order.preference_id;
+  if (typeof id !== 'string' || !/^[a-zA-Z0-9-]{1,100}$/.test(id)) {
+    throw new Error('La orden comercial no tiene una preferencia válida.');
+  }
+  const response = await request('https://api.mercadopago.com/checkout/preferences/' + id, {
+    method: 'GET',
+    redirect: 'error',
+    headers: { Authorization: 'Bearer ' + accessToken }
+  });
+  if (!response.ok) throw new Error('No se pudo consultar la preferencia de prueba.');
+
+  const preference = await response.json();
+  const sandboxUrl = URL.parse(preference?.sandbox_init_point ?? '');
+  const [item] = Array.isArray(preference?.items) ? preference.items : [];
+  if (preference?.id !== id || providerId(preference.collector_id) !== providerId(collectorId) ||
+      preference.external_reference !== order.external_reference || preference.items?.length !== 1 ||
+      item?.currency_id !== 'MXN' || item.quantity !== 1 || item.unit_price !== payment.transaction_amount ||
+      !sandboxUrl || !sandboxHosts.has(sandboxUrl.hostname) || sandboxUrl.protocol !== 'https:' ||
+      sandboxUrl.port || sandboxUrl.username || sandboxUrl.password) {
+    throw new Error('La preferencia de prueba no coincide con el pago.');
+  }
 }
 
 async function readSandboxMerchantOrderPayments(orderId, options) {
@@ -120,7 +151,7 @@ async function readSandboxMerchantOrderPayments(orderId, options) {
   const payments = [];
   for (const entry of order.payments) {
     if (entry.status !== 'approved') continue;
-    const payment = await readSandboxPayment(entry.id, options);
+    const payment = await readSandboxPayment(entry.id, options, order);
     if (payment.external_reference !== order.external_reference || providerId(payment.order?.id) !== id) {
       throw new Error('El pago no pertenece a la orden comercial.');
     }
