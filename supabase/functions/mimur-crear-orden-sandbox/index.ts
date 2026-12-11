@@ -25,13 +25,14 @@ function database(path: string, bearer: string, body?: object) {
 Deno.serve(async request => {
   const headers = new Headers({ 'Cache-Control': 'no-store', Vary: 'Origin' });
   const origin = request.headers.get('Origin');
-  if (allowedOrigin && origin === allowedOrigin) headers.set('Access-Control-Allow-Origin', allowedOrigin);
+  const trustedOrigin = origin === allowedOrigin || origin === 'https://mimur-pruebas-checkout.stonyheather129.chatgpt.site';
+  if (origin && trustedOrigin) headers.set('Access-Control-Allow-Origin', origin);
   const json = (body: object, status: number) => Response.json(body, { status, headers });
   if (!/^[a-z0-9]{20}$/.test(projectRef) || projectRef === productionRef ||
       databaseOrigin !== 'https://' + projectRef + '.supabase.co' || !serviceKey || !accessToken?.trim()) {
     return json({ error: 'El ambiente de pruebas no está configurado.' }, 503);
   }
-  if (origin && origin !== allowedOrigin) return json({ error: 'Origen no autorizado.' }, 403);
+  if (origin && !trustedOrigin) return json({ error: 'Origen no autorizado.' }, 403);
 
   if (request.method === 'OPTIONS') {
     headers.set('Access-Control-Allow-Methods', 'POST, OPTIONS');
