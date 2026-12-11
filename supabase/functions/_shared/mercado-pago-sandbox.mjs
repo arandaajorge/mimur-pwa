@@ -99,6 +99,36 @@ async function readSandboxPayment(paymentId, { accessToken, collectorId, request
   return payment;
 }
 
+async function readSandboxMerchantOrderPayments(orderId, options) {
+  const id = providerId(orderId);
+  const collector = providerId(options.collectorId);
+  if (!id || !collector) throw new Error('Orden comercial inválida.');
+
+  const response = await options.request('https://api.mercadopago.com/merchant_orders/' + id, {
+    method: 'GET',
+    redirect: 'error',
+    headers: { Authorization: 'Bearer ' + options.accessToken }
+  });
+  if (!response.ok) throw new Error('No se pudo consultar la orden comercial.');
+
+  const order = await response.json();
+  if (providerId(order?.id) !== id || providerId(order?.collector?.id) !== collector ||
+      !uuid.test(order?.external_reference ?? '') || !Array.isArray(order.payments)) {
+    throw new Error('La orden comercial no coincide con la integración de prueba.');
+  }
+
+  const payments = [];
+  for (const entry of order.payments) {
+    if (entry.status !== 'approved') continue;
+    const payment = await readSandboxPayment(entry.id, options);
+    if (payment.external_reference !== order.external_reference || providerId(payment.order?.id) !== id) {
+      throw new Error('El pago no pertenece a la orden comercial.');
+    }
+    payments.push(payment);
+  }
+  return payments;
+}
+
 function assessSandboxPayment(payment, expected) {
   const deadline = Date.parse(expected.deadline);
   if (!Number.isSafeInteger(expected.amountMxn) || expected.amountMxn <= 0 || !Number.isFinite(deadline) ||
@@ -217,6 +247,18 @@ export async function handleSandboxPaymentWebhook(request, options) {
   try {
     const resourceId = await authenticatePaymentWebhook(request, options.secret, options.onAuthenticationRejection);
     if (!resourceId) return new Response(null, { status: 401 });
+
+    const topic = new URL(request.url).searchParams.get('type');
+    if (topic === 'topic_merchant_order_wh' || topic === 'merchant_order') {
+      const payments = await readSandboxMerchantOrderPayments(resourceId, options);
+      for (const payment of payments) {
+        const attempt = await options.findAttempt(payment.external_reference);
+        if (!attempt) continue;
+        const result = assessSandboxPayment(payment, attempt);
+        if (result.eligible) await options.confirmPayment(attempt, result.paymentId);
+      }
+      return new Response(null, { status: 200 });
+    }
 
     const isOrder = sandboxOrderId.test(resourceId);
     const resource = isOrder
