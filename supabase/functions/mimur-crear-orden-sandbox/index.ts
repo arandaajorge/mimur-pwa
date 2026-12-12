@@ -7,6 +7,7 @@ const databaseOrigin = URL.parse(Deno.env.get('SUPABASE_URL') ?? '')?.origin;
 const allowedOrigin = URL.parse(Deno.env.get('MIMUR_SANDBOX_WEB_ORIGIN') ?? '')?.origin;
 const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
 const accessToken = Deno.env.get('MIMUR_MP_TEST_ACCESS_TOKEN');
+const collectorId = Deno.env.get('MIMUR_MP_TEST_COLLECTOR_ID')?.trim();
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 
 function database(path: string, bearer: string, body?: object) {
@@ -20,6 +21,45 @@ function database(path: string, bearer: string, body?: object) {
     },
     body: body ? JSON.stringify(body) : undefined
   });
+}
+
+async function resumeCheckout(paymentId: string, amountMxn: number) {
+  if (!collectorId) throw new Error('Comercio de prueba sin configurar.');
+  const params = new URLSearchParams({
+    select: 'id',
+    booking_payment_id: 'eq.' + paymentId,
+    payment_provider: 'eq.' + provider,
+    status: 'eq.processing',
+    limit: '2'
+  });
+  const attempts = await database('rest/v1/booking_payment_attempts?' + params, serviceKey!);
+  if (!attempts.ok) throw new Error('No se pudo consultar el intento.');
+  const rows = await attempts.json();
+  if (rows.length !== 1 || !uuid.test(rows[0].id)) return null;
+  const attemptId = rows[0].id;
+
+  const providerGet = (path: string) => fetch('https://api.mercadopago.com/checkout/preferences/' + path, {
+    redirect: 'error',
+    headers: { Authorization: 'Bearer ' + accessToken }
+  });
+  const search = await providerGet('search?' + new URLSearchParams({ external_reference: attemptId }));
+  if (!search.ok) throw new Error('No se pudo buscar la preferencia de prueba.');
+  const results = await search.json();
+  const matches = (results.elements ?? []).filter((entry: { external_reference: string; id: string }) =>
+    entry.external_reference === attemptId && /^[a-zA-Z0-9-]{1,100}$/.test(entry.id));
+  if (matches.length !== 1) return null;
+
+  const read = await providerGet(matches[0].id);
+  if (!read.ok) throw new Error('No se pudo consultar la preferencia de prueba.');
+  const preference = await read.json();
+  const [item] = Array.isArray(preference.items) ? preference.items : [];
+  const url = URL.parse(preference.sandbox_init_point ?? '');
+  if (preference.id !== matches[0].id || preference.external_reference !== attemptId ||
+      String(preference.collector_id) !== collectorId || preference.items?.length !== 1 ||
+      item?.currency_id !== 'MXN' || item.quantity !== 1 || item.unit_price !== amountMxn ||
+      !url || !['https://sandbox.mercadopago.com', 'https://sandbox.mercadopago.com.mx'].includes(url.origin) ||
+      url.username || url.password) return null;
+  return url.href;
 }
 
 Deno.serve(async request => {
@@ -60,7 +100,7 @@ Deno.serve(async request => {
     if (typeof customerId !== 'string' || !uuid.test(customerId)) return json({ error: 'Sesión inválida.' }, 401);
 
     const params = new URLSearchParams({
-      select: 'amount_mxn,status,bookings!inner(payment_deadline_at,payment_mode,status,event_requests!inner(customer_id))',
+      select: 'id,amount_mxn,status,bookings!inner(payment_deadline_at,payment_mode,status,event_requests!inner(customer_id))',
       booking_id: 'eq.' + bookingId,
       payment_type: 'eq.deposit',
       'bookings.event_requests.customer_id': 'eq.' + customerId,
@@ -74,10 +114,16 @@ Deno.serve(async request => {
     const booking = payment.bookings;
     const now = Date.now();
     const deadline = Date.parse(booking?.payment_deadline_at);
-    if (booking?.status !== 'pending_confirmation' || payment.status !== 'pending' ||
+    if (booking?.status !== 'pending_confirmation' || !['pending', 'processing'].includes(payment.status) ||
         !Number.isFinite(deadline) || deadline <= now ||
         !Number.isSafeInteger(payment.amount_mxn) || payment.amount_mxn <= 0) {
       return json({ error: 'El anticipo no está disponible para iniciar.' }, 409);
+    }
+
+    if (payment.status === 'processing') {
+      const checkoutUrl = await resumeCheckout(payment.id, payment.amount_mxn);
+      if (!checkoutUrl) return json({ error: 'Todavía no se puede retomar el pago. Actualiza la reserva para revisar su estado.' }, 409);
+      return json({ checkout_url: checkoutUrl, mode: 'sandbox' }, 200);
     }
 
     const args = { p_booking_id: bookingId, p_provider: provider };
