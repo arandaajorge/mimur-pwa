@@ -227,11 +227,13 @@ function panelPagos(reserva) {
   panel.append(node('small', 'El pago en línea estará disponible próximamente. No realices transferencias fuera de MiMuR.'));
   return panel;
  }
- if (anticipo?.status !== 'pending' || !reserva.payment_deadline_at) return panel;
+ if (!['pending', 'processing'].includes(anticipo?.status) || !reserva.payment_deadline_at) return panel;
 
  const mensaje = node('p');
  mensaje.setAttribute('role', 'status');
- const pagar = button(urgente ? 'Pagar en prueba' : 'Pagar anticipo en prueba', async () => {
+ const etiquetaPago = anticipo.status === 'processing' ? 'Retomar pago en prueba' :
+  urgente ? 'Pagar en prueba' : 'Pagar anticipo en prueba';
+ const pagar = button(etiquetaPago, async () => {
   pagar.disabled = true;
   mensaje.textContent = 'Abriendo Mercado Pago en modo de prueba…';
   try {
@@ -246,6 +248,7 @@ function panelPagos(reserva) {
    }
    window.location.assign(checkout.href);
   } catch {
+   pagar.disabled = false;
    mensaje.textContent = 'No se pudo abrir el pago de prueba. Actualiza la contratación para revisar su estado.';
   }
  });
