@@ -85,13 +85,18 @@ Deno.serve(async request => {
   if (!token) return json({ error: 'Inicia sesión para continuar.' }, 401);
 
   let bookingId: unknown;
+  let paymentType: unknown;
   try {
-    bookingId = (await request.json())?.booking_id;
+    const body = await request.json();
+    bookingId = body?.booking_id;
+    paymentType = body?.payment_type ?? 'deposit';
   } catch {
     return json({ error: 'Solicitud inválida.' }, 400);
   }
   if (typeof bookingId !== 'string' || !uuid.test(bookingId)) return json({ error: 'Reserva inválida.' }, 400);
 
+  if (paymentType !== 'deposit' && paymentType !== 'balance') return json({ error: 'Tipo de pago inválido.' }, 400);
+  const isBalance = paymentType === 'balance';
   try {
     const auth = await database('auth/v1/user', token);
     if (auth.status === 401 || auth.status === 403) return json({ error: 'Sesión inválida.' }, 401);
@@ -100,9 +105,9 @@ Deno.serve(async request => {
     if (typeof customerId !== 'string' || !uuid.test(customerId)) return json({ error: 'Sesión inválida.' }, 401);
 
     const params = new URLSearchParams({
-      select: 'id,amount_mxn,status,bookings!inner(payment_deadline_at,payment_mode,status,event_requests!inner(customer_id))',
+      select: 'id,amount_mxn,status,bookings!inner(payment_deadline_at,payment_mode,status,event_requests!inner(customer_id,event_date))',
       booking_id: 'eq.' + bookingId,
-      payment_type: 'eq.deposit',
+      payment_type: 'eq.' + paymentType,
       'bookings.event_requests.customer_id': 'eq.' + customerId,
       limit: '1'
     });
@@ -113,11 +118,11 @@ Deno.serve(async request => {
 
     const booking = payment.bookings;
     const now = Date.now();
-    const deadline = Date.parse(booking?.payment_deadline_at);
-    if (booking?.status !== 'pending_confirmation' || !['pending', 'processing'].includes(payment.status) ||
+    const deadline = isBalance ? Date.parse(booking?.event_requests?.event_date) - 72 * 3600000 : Date.parse(booking?.payment_deadline_at);
+    if (booking?.status !== (isBalance ? 'confirmed' : 'pending_confirmation') || (isBalance && booking.payment_mode !== 'normal') || !['pending', 'processing'].includes(payment.status) ||
         !Number.isFinite(deadline) || deadline <= now ||
         !Number.isSafeInteger(payment.amount_mxn) || payment.amount_mxn <= 0) {
-      return json({ error: 'El anticipo no está disponible para iniciar.' }, 409);
+      return json({ error: 'El pago no está disponible para iniciar.' }, 409);
     }
 
     if (payment.status === 'processing') {
@@ -127,7 +132,7 @@ Deno.serve(async request => {
     }
 
     const args = { p_booking_id: bookingId, p_provider: provider };
-    const begin = await database('rest/v1/rpc/iniciar_anticipo_mimur', serviceKey, args);
+    const begin = await database('rest/v1/rpc/' + (isBalance ? 'iniciar_saldo_mimur' : 'iniciar_anticipo_mimur'), serviceKey, args);
     if (!begin.ok) {
       if (begin.status === 400 || begin.status === 409) return json({ error: 'No se pudo iniciar el anticipo. Actualiza la reserva.' }, 409);
       throw new Error('No se pudo registrar el intento.');
@@ -139,13 +144,14 @@ Deno.serve(async request => {
       const preference = await createSandboxPreference({
         attemptId,
         amountMxn: payment.amount_mxn,
-        deadline: booking.payment_deadline_at,
+        deadline: new Date(deadline).toISOString(),
+        balance: isBalance,
         urgent: booking.payment_mode === 'urgent'
       }, { accessToken, request: fetch, now });
       return json({ checkout_url: preference.checkoutUrl, mode: 'sandbox' }, 201);
     } catch (error) {
       if (!(error instanceof SandboxPreferenceRejected)) throw error;
-      const failed = await database('rest/v1/rpc/registrar_anticipo_fallido_mimur', serviceKey, {
+      const failed = await database('rest/v1/rpc/' + (isBalance ? 'registrar_saldo_fallido_mimur' : 'registrar_anticipo_fallido_mimur'), serviceKey, {
         ...args,
         p_attempt_id: attemptId,
         p_failure_reason: 'Mercado Pago rechazó la preferencia de prueba.'

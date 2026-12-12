@@ -14,7 +14,8 @@ interface StoredAttempt {
   amount_mxn: number;
   booking_payments: {
     booking_id: string;
-    bookings: { payment_deadline_at: string };
+    payment_type: 'deposit' | 'balance';
+    bookings: { payment_deadline_at: string; event_requests: { event_date: string } };
   };
 }
 
@@ -35,25 +36,29 @@ async function database(path: string, method = 'GET', body?: object) {
 
 async function findAttempt(id: string) {
   const params = new URLSearchParams({
-    select: 'id,amount_mxn,booking_payments!inner(booking_id,bookings!inner(payment_deadline_at))',
+    select: 'id,amount_mxn,booking_payments!inner(booking_id,payment_type,bookings!inner(payment_deadline_at,event_requests!inner(event_date)))',
     id: 'eq.' + id,
     payment_provider: 'eq.' + provider,
-    'booking_payments.payment_type': 'eq.deposit',
+    'booking_payments.payment_type': 'in.(deposit,balance)',
     limit: '1'
   });
   const response = await database('booking_payment_attempts?' + params);
   const [row]: StoredAttempt[] = await response.json();
   if (!row) return null;
+  const payment = row.booking_payments;
+  const isBalance = payment.payment_type === 'balance';
+  const balanceDeadline = Date.parse(payment.bookings.event_requests.event_date) - 72 * 3600000;
   return {
+    isBalance,
     attemptId: row.id,
     bookingId: row.booking_payments.booking_id,
     amountMxn: row.amount_mxn,
-    deadline: row.booking_payments.bookings.payment_deadline_at
+    deadline: isBalance && Number.isFinite(balanceDeadline) ? new Date(balanceDeadline).toISOString() : (isBalance ? '' : payment.bookings.payment_deadline_at)
   };
 }
 
 async function confirmPayment(attempt: NonNullable<Awaited<ReturnType<typeof findAttempt>>>, paymentId: string) {
-  await database('rpc/confirmar_anticipo_mimur', 'POST', {
+  await database('rpc/' + (attempt.isBalance ? 'confirmar_saldo_mimur' : 'confirmar_anticipo_mimur'), 'POST', {
     p_booking_id: attempt.bookingId,
     p_attempt_id: attempt.attemptId,
     p_provider: provider,

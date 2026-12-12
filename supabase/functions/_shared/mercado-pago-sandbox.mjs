@@ -40,7 +40,7 @@ export async function createSandboxPreference(payment, { accessToken, request, n
       expiration_date_from: new Date(now).toISOString(),
       expiration_date_to: new Date(deadline).toISOString(),
       items: [{
-        title: payment.urgent ? 'Pago único de reserva MiMuR' : 'Anticipo de reserva MiMuR',
+        title: payment.balance ? 'Saldo de reserva MiMuR' : payment.urgent ? 'Pago único de reserva MiMuR' : 'Anticipo de reserva MiMuR',
         quantity: 1,
         currency_id: 'MXN',
         unit_price: payment.amountMxn
