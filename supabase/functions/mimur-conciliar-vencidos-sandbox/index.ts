@@ -23,11 +23,17 @@ async function hasNoProviderActivity(ref: string, active: boolean, amount: numbe
   ]);
   if (payments.paging?.total !== 0 || orders.total !== 0 ||
       !Array.isArray(payments.results) || payments.results.length ||
-      !Array.isArray(orders.elements) || orders.elements.length ||
-      !Array.isArray(preferences.elements)) return false;
+      (orders.elements !== null && (!Array.isArray(orders.elements) || orders.elements.length)) ||
+      !Array.isArray(preferences.elements)) {
+    console.info('Sandbox expiry provider search retained', {paymentTotal: payments.paging?.total, orderTotal: orders.total, paymentRows: Array.isArray(payments.results) ? payments.results.length : null, orderRows: Array.isArray(orders.elements) ? orders.elements.length : null, orderElementsPresent: Object.hasOwn(orders,'elements'), preferenceRows: Array.isArray(preferences.elements) ? preferences.elements.length : null});
+    return false;
+  }
 
   const elements = preferences.elements;
-  if (elements.length !== (active ? 1 : 0)) return false;
+  if (elements.length !== (active ? 1 : 0)) {
+    console.info('Sandbox expiry preference count retained', {active, count:elements.length});
+    return false;
+  }
   if (!active) return true;
   const item = elements[0];
   if (item.external_reference !== ref || typeof item.id !== 'string' ||
@@ -37,10 +43,17 @@ async function hasNoProviderActivity(ref: string, active: boolean, amount: numbe
   const end = Date.parse(pref.expiration_date_to);
   const url = URL.parse(pref.sandbox_init_point ?? '');
   const [line] = Array.isArray(pref.items) ? pref.items : [];
-  return pref.id === item.id && pref.external_reference === ref && String(pref.collector_id) === collector &&
-    pref.expires === true && end === deadline && end <= Date.now() &&
-    !!url && sandboxCheckoutOrigins.has(url.origin) && !url.username && !url.password &&
-    pref.items?.length === 1 && line?.currency_id === 'MXN' && line.quantity === 1 && line.unit_price === amount;
+  const checks = {
+    reference: pref.id === item.id && pref.external_reference === ref && String(pref.collector_id) === collector,
+    expiration: pref.expires === true && end === deadline && end <= Date.now(),
+    sandboxUrl: !!url && sandboxCheckoutOrigins.has(url.origin) && !url.username && !url.password,
+    amount: pref.items?.length === 1 && line?.currency_id === 'MXN' && line.quantity === 1 && line.unit_price === amount
+  };
+  if (!Object.values(checks).every(Boolean)) {
+    console.info('Sandbox expiry preference retained', {...checks, end, deadline});
+    return false;
+  }
+  return true;
 }
 
 Deno.serve(async req => {
