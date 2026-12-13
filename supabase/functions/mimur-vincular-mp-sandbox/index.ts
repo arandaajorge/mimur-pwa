@@ -34,17 +34,14 @@ Deno.serve(async request => {
   const service = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
   const clientId = Deno.env.get('MIMUR_MP_SANDBOX_OAUTH_CLIENT_ID')?.trim();
   const clientSecret = Deno.env.get('MIMUR_MP_SANDBOX_OAUTH_CLIENT_SECRET');
-  const encryptionKey = Deno.env.get('MIMUR_MP_SANDBOX_OAUTH_ENCRYPTION_KEY')?.trim();
   if (Deno.env.get('SUPABASE_URL') !== project || !service || !clientId || !/^\d+$/.test(clientId) ||
-      !clientSecret || !encryptionKey || !/^[a-f0-9]{64}$/i.test(encryptionKey)) {
+      !clientSecret) {
     console.warn('MiMuR Sandbox OAuth config', {
       sandboxProject: Deno.env.get('SUPABASE_URL') === project,
       serviceKeyPresent: Boolean(service),
       clientIdPresent: Boolean(clientId),
       clientIdNumeric: /^\d+$/.test(clientId ?? ''),
-      clientSecretPresent: Boolean(clientSecret),
-      encryptionKeyPresent: Boolean(encryptionKey),
-      encryptionKeyValid: /^[a-f0-9]{64}$/i.test(encryptionKey ?? '')
+      clientSecretPresent: Boolean(clientSecret)
     });
     return request.method === 'GET' ? back('no_disponible') : json({error:'La vinculación de prueba aún no está configurada.'},503);
   }
@@ -87,6 +84,11 @@ Deno.serve(async request => {
     if (params.has('error')) return back('cancelada');
     const codes = params.getAll('code');
     if (codes.length !== 1 || !codes[0] || codes[0].length > 2048) return back('invalida');
+
+    const keyResult = await rpc('clave_oauth_musico_sandbox', {});
+    if (!keyResult.ok) return back('error');
+    const encryptionKey = await keyResult.json();
+    if (typeof encryptionKey !== 'string' || !/^[a-f0-9]{64}$/i.test(encryptionKey)) return back('error');
 
     const exchange = await fetch('https://api.mercadopago.com/oauth/token',{
       method:'POST',redirect:'error',signal:AbortSignal.timeout(10000),
