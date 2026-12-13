@@ -32,11 +32,20 @@ Deno.serve(async request => {
   if (request.method === 'POST' && origin !== app) return json({error:'Origen no autorizado.'},403);
 
   const service = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
-  const clientId = Deno.env.get('MIMUR_MP_SANDBOX_OAUTH_CLIENT_ID');
+  const clientId = Deno.env.get('MIMUR_MP_SANDBOX_OAUTH_CLIENT_ID')?.trim();
   const clientSecret = Deno.env.get('MIMUR_MP_SANDBOX_OAUTH_CLIENT_SECRET');
-  const encryptionKey = Deno.env.get('MIMUR_MP_SANDBOX_OAUTH_ENCRYPTION_KEY');
+  const encryptionKey = Deno.env.get('MIMUR_MP_SANDBOX_OAUTH_ENCRYPTION_KEY')?.trim();
   if (Deno.env.get('SUPABASE_URL') !== project || !service || !clientId || !/^\d+$/.test(clientId) ||
       !clientSecret || !encryptionKey || !/^[a-f0-9]{64}$/i.test(encryptionKey)) {
+    console.warn('MiMuR Sandbox OAuth config', {
+      sandboxProject: Deno.env.get('SUPABASE_URL') === project,
+      serviceKeyPresent: Boolean(service),
+      clientIdPresent: Boolean(clientId),
+      clientIdNumeric: /^\d+$/.test(clientId ?? ''),
+      clientSecretPresent: Boolean(clientSecret),
+      encryptionKeyPresent: Boolean(encryptionKey),
+      encryptionKeyValid: /^[a-f0-9]{64}$/i.test(encryptionKey ?? '')
+    });
     return request.method === 'GET' ? back('no_disponible') : json({error:'La vinculación de prueba aún no está configurada.'},503);
   }
 
