@@ -88,19 +88,7 @@ Deno.serve(async req => {
     if (await authorized.json() !== true) return new Response(null, { status: 403 });
   }
 
-  const filters = new URLSearchParams({
-    select: 'booking_id,amount_mxn,bookings!inner(status,payment_deadline_at),booking_payment_attempts(id,amount_mxn,status,payment_provider,provider_payment_id)',
-    payment_type: 'eq.deposit',
-    payment_provider: 'eq.' + provider,
-    provider_payment_id: 'is.null',
-    status: 'eq.processing',
-    'bookings.status': 'eq.pending_confirmation',
-    'bookings.payment_deadline_at': 'lte.' + new Date().toISOString(),
-    order: 'booking_id.asc',
-    limit: '10'
-  });
-  if (after) filters.set('booking_id', 'gt.' + after);
-  const response = await database('booking_payments?' + filters).catch(() => null);
+  const response = await database('rpc/listar_pagos_sandbox_vencidos', { p_after: after ?? null }).catch(() => null);
   if (!response?.ok) return new Response(null,{ status: 503 });
 
   const rows = await response.json();
@@ -110,7 +98,7 @@ Deno.serve(async req => {
   for (const row of rows) {
     try {
       const attempts = row.booking_payment_attempts;
-      const deadline = Date.parse(row.bookings.payment_deadline_at);
+      const deadline = Date.parse(row.deadline);
       if (!Array.isArray(attempts) || attempts.length > 10 ||
           attempts.filter(a => a.status === 'processing').length !== 1 ||
           !Number.isSafeInteger(row.amount_mxn) || row.amount_mxn <= 0 || !Number.isFinite(deadline) ||
@@ -126,7 +114,8 @@ Deno.serve(async req => {
         retained++;
         continue;
       }
-      const finish = await database('rpc/cerrar_anticipo_sandbox_vencido', {
+      const finalizer = row.payment_type === 'balance' ? 'cerrar_saldo_sandbox_vencido' : 'cerrar_anticipo_sandbox_vencido';
+      const finish = await database('rpc/' + finalizer, {
         p_booking_id: row.booking_id,
         p_attempt_ids: attempts.map(a => a.id)
       });
