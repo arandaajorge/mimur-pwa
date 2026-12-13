@@ -1,5 +1,5 @@
 
-const CACHE = "mimur-pwa-v13";
+const CACHE = "mimur-pwa-v14";
 
 const FILES = [
   "./",
