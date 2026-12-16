@@ -393,7 +393,90 @@ async function autenticar(registro){
 }
 authForm.addEventListener('submit',e=>{e.preventDefault();if(!sesionId)autenticar(false);});
 $('signUp')?.addEventListener('click',()=>autenticar(true));$('signIn')?.addEventListener('click',()=>autenticar(false));$('signOut')?.addEventListener('click',async()=>{const b=$('signOut');b.disabled=true;try{const {error}=await supabaseClient.auth.signOut();if(error)throw error;actualizarSesion(null);account.close();authMsg.textContent='Has cerrado sesión correctamente.';}catch(error){authMsg.textContent=error.message;}finally{b.disabled=false;}});
-supabaseClient.auth.onAuthStateChange((event,session)=>actualizarSesion(session));
+const recuperarAcceso = node('button', 'Olvidé mi contraseña', 'btn secondary');
+recuperarAcceso.type = 'button';
+authForm.append(recuperarAcceso);
+recuperarAcceso.addEventListener('click', async () => {
+ const correo = authForm.elements.email;
+ if (!correo.reportValidity()) return;
+ recuperarAcceso.disabled = true;
+ authMsg.textContent = 'Solicitando enlace…';
+ try {
+  const redirectTo = new URL('./', location.href).href;
+  const {error} = await supabaseClient.auth.resetPasswordForEmail(correo.value.trim(), {redirectTo});
+  if (error) throw error;
+  authMsg.textContent = 'Si el correo está registrado, recibirás un enlace de recuperación.';
+ } catch {
+  authMsg.textContent = 'No se pudo solicitar el enlace. Inténtalo más tarde.';
+ } finally {
+  recuperarAcceso.disabled = false;
+ }
+});
+
+const dialogoRecuperacion = document.createElement('dialog');
+dialogoRecuperacion.setAttribute('aria-labelledby', 'tituloRecuperacion');
+dialogoRecuperacion.innerHTML = `
+ <form>
+  <h2 id="tituloRecuperacion">Restablecer contraseña</h2>
+  <label>Nueva contraseña
+   <input name="nueva" type="password" autocomplete="new-password" minlength="12" required>
+  </label>
+  <small>Usa al menos 12 caracteres, incluyendo mayúscula, minúscula, número y símbolo.</small>
+  <label>Confirma la nueva contraseña
+   <input name="confirmacion" type="password" autocomplete="new-password" minlength="12" required>
+  </label>
+  <button class="btn" type="submit">Guardar contraseña</button>
+  <p role="status" aria-live="polite"></p>
+ </form>`;
+document.body.append(dialogoRecuperacion);
+const formularioRecuperacion = dialogoRecuperacion.querySelector('form');
+const mensajeRecuperacion = formularioRecuperacion.querySelector('[role="status"]');
+const guardarContrasena = formularioRecuperacion.querySelector('button');
+formularioRecuperacion.addEventListener('submit', async (evento) => {
+ evento.preventDefault();
+ const password = formularioRecuperacion.elements.nueva.value;
+ if (password !== formularioRecuperacion.elements.confirmacion.value) {
+  mensajeRecuperacion.textContent = 'Las contraseñas deben coincidir.';
+  return;
+ }
+ if (Array.from(password).length < 12 || !/[A-Z]/.test(password) ||
+     !/[a-z]/.test(password) || !/[0-9]/.test(password) || !/[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?`~]/.test(password)) {
+  mensajeRecuperacion.textContent = 'Usa al menos 12 caracteres, con mayúscula, minúscula, número y símbolo.';
+  return;
+ }
+ guardarContrasena.disabled = true;
+ try {
+  const {error} = await supabaseClient.auth.updateUser({password});
+  if (error) throw error;
+  formularioRecuperacion.reset();
+  formularioRecuperacion.querySelectorAll('label, small').forEach(elemento => { elemento.hidden = true; });
+  mensajeRecuperacion.textContent = 'Tu contraseña se actualizó.';
+  guardarContrasena.type = 'button';
+  guardarContrasena.textContent = 'Continuar';
+  guardarContrasena.onclick = () => dialogoRecuperacion.close();
+ } catch (error) {
+  mensajeRecuperacion.textContent = error.code === 'weak_password'
+   ? 'La contraseña no cumple los requisitos de seguridad de MiMuR.'
+   : 'No se pudo cambiar la contraseña. Si el enlace venció, solicita uno nuevo.';
+ } finally {
+  guardarContrasena.disabled = false;
+ }
+});
+dialogoRecuperacion.addEventListener('close', () => {
+ formularioRecuperacion.reset();
+ formularioRecuperacion.querySelectorAll('label, small').forEach(elemento => { elemento.hidden = false; });
+ guardarContrasena.type = 'submit';
+ guardarContrasena.textContent = 'Guardar contraseña';
+ guardarContrasena.onclick = null;
+ mensajeRecuperacion.textContent = '';
+});
+
+supabaseClient.auth.onAuthStateChange((event, session) => {
+ actualizarSesion(session);
+ if (event === 'PASSWORD_RECOVERY' && session && !dialogoRecuperacion.open) {
+  dialogoRecuperacion.showModal();
+ }
+});
 for(const id of ['q','genre','zone'])$(id)?.addEventListener(id==='q'?'input':'change',render);
 let installEvent;window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvent=e;if($('install'))$('install').hidden=false;});if($('install'))$('install').onclick=async()=>{if(!installEvent){alert('Usa el menú del navegador y selecciona Instalar aplicación o Añadir a pantalla de inicio.');return;}installEvent.prompt();await installEvent.userChoice;installEvent=null;$('install').hidden=true;};
 if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))window.addEventListener('load',async()=>{try{const r=await navigator.serviceWorker.register('./sw.js');await r.update();document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')r.update().catch(console.warn);});}catch(error){console.warn(error);}});
