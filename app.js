@@ -68,6 +68,7 @@ function coincideGeneroMusical(musico, filtro) {
   const validos = new Set([filtro, ...(generosPorCategoria[filtro] || [])].map(normalizarBusqueda));
   return (musico.genres || []).some(genero => validos.has(normalizarBusqueda(genero)));
 }
+let filtroHorario = null;
 const ordenPortada = new Map();
 function prioridadPortada(musico) {
  if (!ordenPortada.has(musico.id)) ordenPortada.set(musico.id, Math.random());
@@ -104,7 +105,7 @@ function render(){
     norm(m.zone) === z ||
     norm(m.zone).split(',')[0] === z;
 
-  return coincideTexto && coincideGenero && coincideZona;
+  return coincideTexto && coincideGenero && coincideZona && (!filtroHorario || filtroHorario.ids.has(m.id));
 });
  if (vista !== 'favoritos' && !genero && !q && !z) {
   filas.forEach(prioridadPortada);
@@ -228,10 +229,92 @@ function mostrarAgendaMusico(perfil) {
   } finally { guardar.disabled = false; }
  });
  seccion.append(node('h3', 'Mi agenda'), inicio.etiqueta, fin.etiqueta, guardar, estado, lista);
+ const eventos = node('div');
+ eventos.setAttribute('role', 'status');
+ seccion.append(node('h4', 'Próximas contrataciones'), eventos);
  $('panelMusico').append(seccion);
  void cargar();
+ void cargarEventosAgenda(perfil.id, eventos);
 }
 
+
+
+async function cargarEventosAgenda(musicoId, lista) {
+ lista.textContent = 'Cargando contrataciones…';
+ const {data, error} = await supabaseClient.from('offers')
+  .select('bookings!inner(booking_folio,status),event_requests!offers_event_request_id_fkey!inner(event_date,duration_minutes)')
+  .eq('musician_id', musicoId)
+  .in('bookings.status', ['pending_confirmation', 'confirmed', 'disputed'])
+  .gte('event_requests.event_date', new Date().toISOString());
+ if (error) { lista.textContent = 'No se pudieron cargar tus contrataciones.'; return; }
+ lista.replaceChildren();
+ const eventos = data.flatMap(oferta => {
+  const evento = one(oferta.event_requests);
+  return (Array.isArray(oferta.bookings) ? oferta.bookings : [oferta.bookings])
+   .filter(reserva => reserva && evento)
+   .map(reserva => ({...reserva, ...evento}));
+ }).sort((a, b) => Date.parse(a.event_date) - Date.parse(b.event_date));
+ if (!eventos.length) line(lista, 'Sin contrataciones próximas.');
+ for (const evento of eventos) {
+  const fila = node('div');
+  line(fila, fecha(evento.event_date) + ' · ' + (estadosReserva[evento.status] || 'En revisión'));
+  if (evento.duration_minutes) line(fila, evento.duration_minutes + ' minutos');
+  if (evento.booking_folio) line(fila, 'Folio ' + evento.booking_folio);
+  lista.append(fila);
+ }
+}
+
+function instalarFiltroHorario() {
+ if (SUPABASE_URL !== 'https://hzkaiqurrzqngzanmppg.supabase.co') return;
+ const dia = $('fechaBusqueda');
+ const hora = campoAgenda('time', 'Hora del evento (CDMX)');
+ const duracion = campoAgenda('number', 'Duración en minutos', '120');
+ duracion.campo.min = '1';
+ duracion.campo.max = '1440';
+ const panel = node('div');
+ const estado = node('p');
+ estado.setAttribute('role', 'status');
+ let revision = 0;
+ function limpiar() {
+  revision++;
+  estado.textContent = '';
+  if (filtroHorario) { filtroHorario = null; render(); }
+ }
+ const aplicar = button('Filtrar por horario', async () => {
+  const desde = new Date(dia.value + 'T' + hora.campo.value + ':00-06:00');
+  if (!(desde > new Date()) || !duracion.campo.reportValidity()) {
+   estado.textContent = 'Selecciona una fecha y hora futuras y una duración válida.';
+   return;
+  }
+  const hasta = new Date(desde.getTime() + Number(duracion.campo.value) * 60000);
+  const solicitud = ++revision;
+  aplicar.disabled = true;
+  estado.textContent = 'Consultando disponibilidad…';
+  try {
+   const candidatos = catalogo.filter(m => !m.demo && m.status !== 'Ocupado');
+   const ids = new Set();
+   for (let i = 0; i < candidatos.length; i += 8) {
+    if (solicitud !== revision) return;
+    await Promise.all(candidatos.slice(i, i + 8).map(async m => {
+     const {data, error} = await supabaseClient.rpc('musician_busy_hours', {
+      p_musician_id: m.id, p_from: desde.toISOString(), p_to: hasta.toISOString()
+     });
+     if (error) throw error;
+     if (!data.length) ids.add(m.id);
+    }));
+   }
+   if (solicitud !== revision) return;
+   filtroHorario = {ids};
+   render();
+   estado.textContent = 'Se muestran músicos sin bloqueos registrados para el horario indicado.';
+  } catch {
+   if (solicitud === revision) estado.textContent = 'No se pudo comprobar la disponibilidad. Intenta de nuevo.';
+  } finally { aplicar.disabled = false; }
+ });
+ for (const campo of [dia, hora.campo, duracion.campo]) campo.addEventListener('input', limpiar);
+ panel.append(hora.etiqueta, duracion.etiqueta, aplicar, button('Quitar filtro de horario', limpiar), estado);
+ dia.closest('label').after(panel);
+}
 
 function calendarioDisponibilidad(musico, campoFecha) {
  const zona = 'America/Mexico_City';
@@ -739,4 +822,5 @@ const observarSesion=new MutationObserver(()=>{if(!sesionId&&['solicitudes','fav
 aplicarVista();render();
 const demoCompartido = perfilesDemostracion.find(m => '#musico-' + encodeURIComponent(m.id) === location.hash);
 if (demoCompartido) abrirPerfilPublicoMusico(demoCompartido);
+instalarFiltroHorario();
 cargarMusicosAprobados();
