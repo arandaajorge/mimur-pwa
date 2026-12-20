@@ -232,6 +232,85 @@ function mostrarAgendaMusico(perfil) {
  void cargar();
 }
 
+
+function calendarioDisponibilidad(musico, campoFecha) {
+ const zona = 'America/Mexico_City';
+ const diaLocal = new Intl.DateTimeFormat('sv-SE', {timeZone: zona, year:'numeric', month:'2-digit', day:'2-digit'});
+ const tituloMes = new Intl.DateTimeFormat('es-MX', {timeZone:'UTC', year:'numeric', month:'long'});
+ const hoy = diaLocal.format(new Date());
+ const [anioActual, mesActual] = hoy.split('-').map(Number);
+ let mes = new Date(Date.UTC(anioActual, mesActual - 1, 1));
+ let consulta = 0;
+ const panel = node('div');
+ const aviso = node('p');
+ aviso.setAttribute('role', 'status');
+ const tabla = node('table');
+ tabla.style.width = '100%';
+ const anterior = button('Mes anterior', () => cambiarMes(-1));
+ const siguiente = button('Mes siguiente', () => cambiarMes(1));
+ function cambiarMes(delta) {
+  mes = new Date(Date.UTC(mes.getUTCFullYear(), mes.getUTCMonth() + delta, 1));
+  void cargarMes();
+ }
+ async function cargarMes() {
+  const solicitud = ++consulta;
+  const inicio = mes.toISOString().slice(0, 10);
+  const siguienteMes = new Date(Date.UTC(mes.getUTCFullYear(), mes.getUTCMonth() + 1, 1));
+  const fin = siguienteMes.toISOString().slice(0, 10);
+  anterior.disabled = inicio <= hoy.slice(0, 7) + '-01';
+  tabla.replaceChildren(node('caption', tituloMes.format(mes)));
+  aviso.textContent = 'Consultando horarios del mes…';
+  try {
+   const {data, error} = await supabaseClient.rpc('musician_busy_hours', {
+    p_musician_id: musico.id, p_from: inicio + 'T00:00:00-06:00', p_to: fin + 'T00:00:00-06:00'
+   });
+   if (solicitud !== consulta) return;
+   if (error) throw error;
+   const ocupados = data.map(({starts_at, ends_at}) => [Date.parse(starts_at), Date.parse(ends_at)]);
+   aviso.textContent = 'El asterisco (*) indica que hay horas ocupadas ese día. Elige una fecha para consultar el horario completo.';
+   const cabecera = node('thead');
+   const semana = node('tr');
+   for (const dia of ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom']) {
+    const celda = node('th', dia);
+    celda.scope = 'col';
+    semana.append(celda);
+   }
+   cabecera.append(semana);
+   const cuerpo = node('tbody');
+   const desfase = (mes.getUTCDay() + 6) % 7;
+   const dias = (siguienteMes - mes) / 86400000;
+   for (let i = 0; i < desfase + dias; i += 7) {
+    const fila = node('tr');
+    for (let columna = 0; columna < 7; columna++) {
+     const celda = node('td');
+     const dia = i + columna - desfase + 1;
+     if (dia >= 1 && dia <= dias) {
+      const fechaDia = inicio.slice(0, 8) + String(dia).padStart(2, '0');
+      const desde = Date.parse(fechaDia + 'T00:00:00-06:00');
+      const tieneBloqueos = ocupados.some(([comienzo, termino]) => comienzo < desde + 86400000 && termino > desde);
+      const elegir = button(String(dia) + (tieneBloqueos ? '*' : ''), () => {
+       campoFecha.value = fechaDia + 'T' + (campoFecha.value.slice(11) || '18:00');
+       campoFecha.dispatchEvent(new Event('input'));
+       campoFecha.focus();
+      });
+      elegir.disabled = fechaDia < hoy;
+      elegir.setAttribute('aria-label', fechaDia + (tieneBloqueos ? ', con horas ocupadas' : ', sin bloqueos registrados'));
+      celda.append(elegir);
+     }
+     fila.append(celda);
+    }
+    cuerpo.append(fila);
+   }
+   tabla.append(cabecera, cuerpo);
+  } catch {
+   if (solicitud === consulta) aviso.textContent = 'No se pudo cargar el mes. Puedes consultar un horario específico abajo.';
+  }
+ }
+ panel.append(anterior, siguiente, tabla, aviso);
+ void cargarMes();
+ return panel;
+}
+
 function mostrarConsultaAgenda(musico) {
  $('consultaAgendaMusico')?.remove();
  if (musico.demo || SUPABASE_URL !== 'https://hzkaiqurrzqngzanmppg.supabase.co') return;
@@ -257,7 +336,10 @@ function mostrarConsultaAgenda(musico) {
     ? 'Este horario está ocupado.' : 'Sin bloqueos registrados para este horario.';
   } finally { consultar.disabled = false; }
  });
- seccion.append(node('h3', 'Disponibilidad por horario'), inicio.etiqueta, duracion.etiqueta, consultar, estado);
+ inicio.campo.addEventListener('input', () => { estado.textContent = ''; });
+ duracion.campo.addEventListener('input', () => { estado.textContent = ''; });
+ seccion.append(node('h3', 'Disponibilidad por horario'), calendarioDisponibilidad(musico, inicio.campo),
+  inicio.etiqueta, duracion.etiqueta, consultar, estado);
  $('perfilPublicoDisponibilidad').after(seccion);
 }
 
