@@ -68,6 +68,11 @@ function coincideGeneroMusical(musico, filtro) {
   const validos = new Set([filtro, ...(generosPorCategoria[filtro] || [])].map(normalizarBusqueda));
   return (musico.genres || []).some(genero => validos.has(normalizarBusqueda(genero)));
 }
+const ordenPortada = new Map();
+function prioridadPortada(musico) {
+ if (!ordenPortada.has(musico.id)) ordenPortada.set(musico.id, Math.random());
+ return ordenPortada.get(musico.id);
+}
 function render(){
  const norm = normalizarBusqueda;
  const genero = $('genre').value;
@@ -101,6 +106,11 @@ function render(){
 
   return coincideTexto && coincideGenero && coincideZona;
 });
+ if (vista !== 'favoritos' && !genero && !q && !z) {
+  filas.forEach(prioridadPortada);
+  filas.sort((a, b) => Number(Boolean(a.demo)) - Number(Boolean(b.demo)) ||
+   prioridadPortada(a) - prioridadPortada(b));
+ }
  $('musicians').innerHTML = filas.map(m => {
   const foto = m.photoUrls.find(url => urlFoto(url, m.demo));
   const portada = foto
@@ -180,10 +190,58 @@ $('lead').onsubmit=async e=>{e.preventDefault();const f=e.currentTarget,b=f.quer
 function openRequest(m){if(!m||m.demo)return;$('requestTitle').textContent='Solicitar músicos compatibles con '+m.genre;$('requestForm').elements.musicianId.value=m.id;$('requestMsg').textContent='La solicitud se distribuirá por género y zona; no es exclusiva de este artista.';const f=$('requestForm');if(!f.elements.date.value)f.elements.date.value=$('fechaBusqueda').value;if(!f.elements.budget.value)f.elements.budget.value=$('presupuestoBusqueda').value;if(!f.elements.eventZone.value)f.elements.eventZone.value=$('zone').value||m.zone;$('request').showModal();}
 $('close').onclick=()=>$('request').close();
 const formularioEvento=$('requestForm'),selectorDuracion=$('eventDuration'),contenedorDuracion=$('customDurationContainer'),campoDuracion=$('customDuration'),resumenHorario=$('eventTimeSummary');
+for (const campo of [formularioEvento.elements.budget, $('presupuestoBusqueda')]) {
+ campo.type = 'text';
+ campo.inputMode = 'numeric';
+}
+
+function leerPresupuesto(valor) {
+ const texto = valor.trim();
+ if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(texto)) return null;
+ const pesos = Number(texto.replaceAll(',', ''));
+ return Number.isInteger(pesos) && pesos >= 1 && pesos <= 2147483647 ? pesos : null;
+}
+
+const numerosHastaVeintinueve = [
+ 'cero', 'uno', 'dos', 'tres', 'cuatro', 'cinco', 'seis', 'siete', 'ocho', 'nueve',
+ 'diez', 'once', 'doce', 'trece', 'catorce', 'quince', 'dieciséis', 'diecisiete',
+ 'dieciocho', 'diecinueve', 'veinte', 'veintiuno', 'veintidós', 'veintitrés',
+ 'veinticuatro', 'veinticinco', 'veintiséis', 'veintisiete', 'veintiocho', 'veintinueve'
+];
+const decenas = ['', '', '', 'treinta', 'cuarenta', 'cincuenta', 'sesenta', 'setenta', 'ochenta', 'noventa'];
+const centenas = ['', 'ciento', 'doscientos', 'trescientos', 'cuatrocientos', 'quinientos',
+ 'seiscientos', 'setecientos', 'ochocientos', 'novecientos'];
+
+function pesosEnLetras(cantidad) {
+ function grupo(numero) {
+  if (numero < 30) return numerosHastaVeintinueve[numero];
+  if (numero < 100) {
+   const unidad = numero % 10;
+   return decenas[Math.floor(numero / 10)] + (unidad ? ' y ' + grupo(unidad) : '');
+  }
+  if (numero === 100) return 'cien';
+  const resto = numero % 100;
+  return centenas[Math.floor(numero / 100)] + (resto ? ' ' + grupo(resto) : '');
+ }
+ const anteSustantivo = texto => texto.replace(/veintiuno$/, 'veintiún').replace(/uno$/, 'un');
+ function miles(numero) {
+  if (numero < 1000) return grupo(numero);
+  const millares = Math.floor(numero / 1000);
+  const resto = numero % 1000;
+  return (millares === 1 ? 'mil' : anteSustantivo(grupo(millares)) + ' mil') +
+   (resto ? ' ' + grupo(resto) : '');
+ }
+ if (cantidad < 1000000) return anteSustantivo(miles(cantidad)) + (cantidad === 1 ? ' peso' : ' pesos');
+ const millones = Math.floor(cantidad / 1000000);
+ const resto = cantidad % 1000000;
+ const encabezado = millones === 1 ? 'un millón' : anteSustantivo(miles(millones)) + ' millones';
+ return encabezado + (resto ? ' ' + anteSustantivo(miles(resto)) + ' pesos' : ' de pesos');
+}
+
 function obtenerDuracionEvento(){return Number(selectorDuracion.value==='custom'?campoDuracion.value:selectorDuracion.value);}
 function actualizarHorarioEvento(){const custom=selectorDuracion.value==='custom';contenedorDuracion.hidden=!custom;campoDuracion.disabled=!custom;campoDuracion.required=custom;const h=formularioEvento.elements.eventTime.value,d=obtenerDuracionEvento();if(!h||!Number.isInteger(d)||d<1||d>1440){resumenHorario.textContent='';return;}const [a,b]=h.split(':').map(Number),fin=a*60+b+d;resumenHorario.textContent=`Inicio: ${h} · Finalización: ${String(Math.floor(fin/60)%24).padStart(2,'0')}:${String(fin%60).padStart(2,'0')}${fin>=1440?' (día siguiente)':''} · Duración: ${d} minutos`;resumenHorario.style.color='#00D6A3';}
 selectorDuracion.addEventListener('change',actualizarHorarioEvento);campoDuracion.addEventListener('input',actualizarHorarioEvento);formularioEvento.elements.eventTime.addEventListener('input',actualizarHorarioEvento);formularioEvento.addEventListener('reset',()=>setTimeout(actualizarHorarioEvento,0));actualizarHorarioEvento();
-formularioEvento.onsubmit=async e=>{e.preventDefault();const f=e.currentTarget,b=f.querySelector('[type="submit"]'),msg=$('requestMsg');if(b?.disabled||!f.reportValidity())return;if(b)b.disabled=true;try{const u=await getUser();if(!u)throw new Error('Inicia sesión para enviar una solicitud.');const d=Object.fromEntries(new FormData(f)),dt=new Date(`${d.date}T${d.eventTime}:00-06:00`),dur=obtenerDuracionEvento(),pres=Number(d.budget),m=catalogo.find(x=>x.id===d.musicianId);if(!m)throw new Error('No se encontró el músico seleccionado.');if(!Number.isFinite(dt.getTime())||dt.getTime()<=Date.now())throw new Error('Selecciona una fecha futura.');if(!Number.isInteger(dur)||dur<1||dur>1440)throw new Error('Duración válida: 1 a 1440 minutos.');if(!Number.isInteger(pres)||pres<1||pres>2147483647)throw new Error('Presupuesto inválido.');msg.textContent='Enviando solicitud...';const {data,error}=await supabaseClient.from('event_requests').insert({customer_id:u.id,customer_name:d.customer.trim(),customer_phone:d.phone.trim(),event_type:'Contratación musical',event_date:dt.toISOString(),duration_minutes:dur,zone:d.eventZone.trim(),genre:m.genre,budget_mxn:pres,details:d.details.trim()||null,status:'open'}).select('id').single();if(error)throw error;f.reset();const r=await supabaseClient.rpc('distribuir_solicitud_musical',{p_event_request_id:data.id});if(r.error){msg.textContent='Solicitud guardada, pero no distribuida: '+r.error.message;return;}msg.textContent=r.data>0?`¡Solicitud publicada! ${r.data} músico(s) compatible(s).`:'Solicitud guardada. No hay músicos compatibles por ahora.';await cargarContratacionesCliente();setTimeout(()=>{if($('request').open)$('request').close();},3000);}catch(error){msg.textContent=error.message;}finally{if(b)b.disabled=false;}};
+formularioEvento.onsubmit=async e=>{e.preventDefault();const f=e.currentTarget,b=f.querySelector('[type="submit"]'),msg=$('requestMsg');if(b?.disabled||!f.reportValidity())return;if(b)b.disabled=true;try{const u=await getUser();if(!u)throw new Error('Inicia sesión para enviar una solicitud.');const d=Object.fromEntries(new FormData(f)),dt=new Date(`${d.date}T${d.eventTime}:00-06:00`),dur=obtenerDuracionEvento(),pres=leerPresupuesto(d.budget),m=catalogo.find(x=>x.id===d.musicianId);if(!m)throw new Error('No se encontró el músico seleccionado.');if(!Number.isFinite(dt.getTime())||dt.getTime()<=Date.now())throw new Error('Selecciona una fecha futura.');if(!Number.isInteger(dur)||dur<1||dur>1440)throw new Error('Duración válida: 1 a 1440 minutos.');if(pres===null){f.elements.budget.focus();throw new Error('Ingresa un presupuesto válido en pesos enteros, por ejemplo 3300 o 3,300.');}if(!confirm('Confirma tu presupuesto máximo\n\n'+money(pres)+' ('+pesosEnLetras(pres)+(pres===1?' mexicano':' mexicanos')+')\n\nIncluye la comisión de MiMuR. ¿Enviar solicitud?')){f.elements.budget.focus();return;}msg.textContent='Enviando solicitud...';const {data,error}=await supabaseClient.from('event_requests').insert({customer_id:u.id,customer_name:d.customer.trim(),customer_phone:d.phone.trim(),event_type:'Contratación musical',event_date:dt.toISOString(),duration_minutes:dur,zone:d.eventZone.trim(),genre:m.genre,budget_mxn:pres,details:d.details.trim()||null,status:'open'}).select('id').single();if(error)throw error;f.reset();const r=await supabaseClient.rpc('distribuir_solicitud_musical',{p_event_request_id:data.id});if(r.error){msg.textContent='Solicitud guardada, pero no distribuida: '+r.error.message;return;}msg.textContent=r.data>0?`¡Solicitud publicada! ${r.data} músico(s) compatible(s).`:'Solicitud guardada. No hay músicos compatibles por ahora.';await cargarContratacionesCliente();setTimeout(()=>{if($('request').open)$('request').close();},3000);}catch(error){msg.textContent=error.message;}finally{if(b)b.disabled=false;}};
 function renderReservaCliente(contenedor, reserva, fechaEvento) {
  line(contenedor, 'Folio de reserva: ' + (reserva.booking_folio || 'Pendiente de consultar'));
  line(contenedor, estadosReserva[reserva.status] || reserva.status);
