@@ -232,9 +232,13 @@ function panelPagos(reserva, fechaEvento){
  const pagarSaldo = reserva.status === 'confirmed' && reserva.payment_mode === 'normal' && anticipo?.status === 'paid';
  const pago = pagarSaldo ? saldo : anticipo;
  const limite = pagarSaldo ? Date.parse(fechaEvento) - 72 * 3600000 : Date.parse(vencimiento);
+ const plazoVencido = limite <= Date.now();
+ if (pagarSaldo && Number.isFinite(limite) && ['pending', 'processing', 'expired'].includes(pago?.status)) {
+  const etiqueta = plazoVencido ? 'Plazo del saldo vencido: ' : 'Fecha límite del saldo: ';
+  line(panel, etiqueta + fecha(new Date(limite)) + ' (hora de CDMX)');
+ }
  if ((!pagarSaldo && reserva.status !== 'pending_confirmation') ||
-     !['pending', 'processing'].includes(pago?.status) || !Number.isFinite(limite) || limite <= Date.now()) return panel;
- if (pagarSaldo) line(panel, 'Fecha límite del saldo: ' + fecha(new Date(limite)) + ' (hora de CDMX)');
+     !['pending', 'processing'].includes(pago?.status) || !Number.isFinite(limite) || plazoVencido) return panel;
  line(panel, 'Medio de pago: Mercado Pago. Al continuar se abrirá Checkout Pro en modo de prueba.');
  const mensaje = node('p');
  mensaje.setAttribute('role', 'status');
