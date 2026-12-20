@@ -163,6 +163,7 @@ function galeriaFotos(galeria,fotos,nombre,demo=false){
  img.onclick=()=>{const visor=node('div',null,'mimur-visor-fotos'),foto=node('img',null,'mimur-visor-imagen'),num=node('span',null,'mimur-visor-numero');let p=i;const old=document.body.style.overflow;const close=()=>{visor.remove();document.body.style.overflow=old;document.removeEventListener('keydown',key);};const moverV=d=>{p=(p+d+fotos.length)%fotos.length;foto.src=fotos[p];num.textContent=`${p+1} / ${fotos.length}`;};const key=e=>{if(e.key==='Escape')close();if(e.key==='ArrowRight')moverV(1);if(e.key==='ArrowLeft')moverV(-1);};const b=button('×',close),a=button('❮',()=>moverV(-1)),s=button('❯',()=>moverV(1));b.className='mimur-visor-cerrar';a.className='mimur-visor-atras';s.className='mimur-visor-adelante';a.hidden=s.hidden=fotos.length<=1;foto.alt='Fotografía ampliada';swipe(foto,moverV);visor.onclick=e=>{if(e.target===visor)close();};visor.append(foto,b,a,s,num);document.body.append(visor);document.body.style.overflow='hidden';document.addEventListener('keydown',key);moverV(0);};
 }
 function abrirPerfilPublicoMusico(m,scroll=true){if(!m||!$('perfilPublicoMusico'))return;if(vista!=='perfil')retornoPerfil=vista;vista='perfil';perfilAbierto=m.id;aplicarVista();const p=$('perfilPublicoMusico');$('perfilPublicoNombre').textContent=m.name;$('perfilPublicoGenero').textContent=m.genres.join(' · ')||m.genre;$('perfilPublicoBio').textContent=m.bio;$('perfilPublicoZona').textContent=m.zone;$('perfilPublicoPrecio').hidden=Boolean(m.demo);$('perfilPublicoPrecio').textContent=m.price==null?'Precio por confirmar':`Desde ${money(m.price)} / ${m.unit}`;$('perfilPublicoDisponibilidad').textContent=m.status;
+ mostrarConsultaAgenda(m);
  let d=$('perfilPublicoDetalles');if(!d){d=node('div');d.id='perfilPublicoDetalles';$('perfilPublicoBio').after(d);}d.replaceChildren();for(const [t,v] of [['Experiencia',m.experience],['Integrantes',m.members],['Equipo',m.equipment],['Servicios',m.services],['Repertorio',m.repertoire]]){if(v&&v.length){const s=node('div');s.append(node('h4',t),node('p',Array.isArray(v)?v.join(' · '):v));d.append(s);}}
  let g=$('perfilPublicoGaleria');if(!g){g=node('div');g.id='perfilPublicoGaleria';d.after(g);}galeriaFotos(g,m.photoUrls,m.name,m.demo);
  const vc=$('perfilPublicoVideo');vc.hidden=Boolean(m.demo);vc.replaceChildren();const u=httpsUrl(m.videoUrl);let id=null;if(u){if(['youtube.com','www.youtube.com','m.youtube.com'].includes(u.hostname))id=/^\/(shorts|live|embed)\//.test(u.pathname)?u.pathname.split('/')[2]:u.searchParams.get('v');else if(u.hostname==='youtu.be')id=u.pathname.split('/')[1];}
@@ -172,7 +173,96 @@ function abrirPerfilPublicoMusico(m,scroll=true){if(!m||!$('perfilPublicoMusico'
  actualizarBotonFavorito();$('perfilPublicoFavorito').onclick=()=>alternarFavorito(m.id);$('perfilPublicoCompartir').onclick=async()=>{const url=location.origin+location.pathname+'#musico-'+encodeURIComponent(m.id);try{if(navigator.share)await navigator.share({title:m.name,text:'Conoce este artista en MiMuR',url});else if(navigator.clipboard){await navigator.clipboard.writeText(url);alert('Enlace copiado.');}else prompt('Copia el enlace:',url);}catch(e){if(e.name!=='AbortError')alert('No se pudo compartir.');}};$('perfilPublicoSolicitar').onclick=()=>{cerrarPerfil();openRequest(m);};$('perfilPublicoResenas').textContent='Aún no hay reseñas verificadas para este músico.';p.hidden=false;history.replaceState(null,'','#musico-'+encodeURIComponent(m.id));if(scroll)p.scrollIntoView({behavior:'smooth',block:'start'});
 }
 $('volverCatalogoMusicos')?.addEventListener('click',()=>{cerrarPerfil();$('musicians').scrollIntoView({behavior:'smooth'});});
+
+function campoAgenda(tipo, titulo, valor = '') {
+ const etiqueta = node('label', titulo);
+ const campo = node('input');
+ campo.type = tipo;
+ campo.value = valor;
+ campo.required = true;
+ etiqueta.append(campo);
+ return { etiqueta, campo };
+}
+
+function mostrarAgendaMusico(perfil) {
+ $('miAgendaMusico')?.remove();
+ if (!perfil || SUPABASE_URL !== 'https://hzkaiqurrzqngzanmppg.supabase.co') return;
+ const seccion = node('section');
+ seccion.id = 'miAgendaMusico';
+ const inicio = campoAgenda('datetime-local', 'Inicio del bloqueo (CDMX)');
+ const fin = campoAgenda('datetime-local', 'Fin del bloqueo (CDMX)');
+ const estado = node('p');
+ estado.setAttribute('role', 'status');
+ const lista = node('div');
+ const tabla = () => supabaseClient.from('musician_schedule_blocks');
+ async function cargar() {
+  const {data, error} = await tabla().select('id,starts_at,ends_at').eq('musician_id', perfil.id)
+   .gt('ends_at', new Date().toISOString()).order('starts_at');
+  lista.replaceChildren();
+  if (error) { estado.textContent = 'No se pudo cargar tu agenda.'; return; }
+  if (!data.length) line(lista, 'Sin bloqueos próximos.');
+  for (const bloque of data) {
+   const fila = node('div');
+   line(fila, fecha(bloque.starts_at) + ' – ' + fecha(bloque.ends_at));
+   fila.append(button('Quitar bloqueo', async () => {
+    const {error} = await tabla().delete().eq('id', bloque.id);
+    estado.textContent = error ? error.message : 'Bloqueo eliminado.';
+    if (!error) await cargar();
+   }));
+   lista.append(fila);
+  }
+ }
+ const guardar = button('Bloquear horario', async () => {
+  if (!inicio.campo.reportValidity() || !fin.campo.reportValidity()) return;
+  const desde = new Date(inicio.campo.value + '-06:00');
+  const hasta = new Date(fin.campo.value + '-06:00');
+  if (!(hasta > desde && hasta > new Date())) {
+   estado.textContent = 'El fin debe ser posterior al inicio y al momento actual.';
+   return;
+  }
+  guardar.disabled = true;
+  try {
+   const { error } = await tabla().insert({musician_id: perfil.id, starts_at: desde.toISOString(), ends_at: hasta.toISOString()});
+   estado.textContent = error ? error.message : 'Horario bloqueado.';
+   if (!error) await cargar();
+  } finally { guardar.disabled = false; }
+ });
+ seccion.append(node('h3', 'Mi agenda'), inicio.etiqueta, fin.etiqueta, guardar, estado, lista);
+ $('panelMusico').append(seccion);
+ void cargar();
+}
+
+function mostrarConsultaAgenda(musico) {
+ $('consultaAgendaMusico')?.remove();
+ if (musico.demo || SUPABASE_URL !== 'https://hzkaiqurrzqngzanmppg.supabase.co') return;
+ const seccion = node('section');
+ seccion.id = 'consultaAgendaMusico';
+ const inicio = campoAgenda('datetime-local', 'Fecha y hora del evento (CDMX)');
+ const duracion = campoAgenda('number', 'Duración en minutos', '120');
+ duracion.campo.min = '1';
+ duracion.campo.max = '1440';
+ const estado = node('p');
+ estado.setAttribute('role', 'status');
+ const consultar = button('Consultar disponibilidad', async () => {
+  if (!inicio.campo.reportValidity() || !duracion.campo.reportValidity()) return;
+  const desde = new Date(inicio.campo.value + '-06:00');
+  const hasta = new Date(desde.getTime() + Number(duracion.campo.value) * 60000);
+  if (!(desde > new Date())) { estado.textContent = 'Selecciona una fecha futura.'; return; }
+  consultar.disabled = true;
+  try {
+   const {data, error} = await supabaseClient.rpc('musician_busy_hours', {
+    p_musician_id: musico.id, p_from: desde.toISOString(), p_to: hasta.toISOString()
+   });
+   estado.textContent = error ? 'No se pudo consultar el horario.' : data.length
+    ? 'Este horario está ocupado.' : 'Sin bloqueos registrados para este horario.';
+  } finally { consultar.disabled = false; }
+ });
+ seccion.append(node('h3', 'Disponibilidad por horario'), inicio.etiqueta, duracion.etiqueta, consultar, estado);
+ $('perfilPublicoDisponibilidad').after(seccion);
+}
+
 function actualizarPanelMusico(perfil, usuario) {
+ mostrarAgendaMusico(usuario ? perfil : null);
  const tienePerfil = Boolean(perfil && usuario);
  $('panelMusico').hidden = !tienePerfil;
  $('accountArtistAction').textContent = tienePerfil ? 'Ver o editar mi perfil artístico' : 'Crear perfil artístico';
