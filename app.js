@@ -406,24 +406,49 @@ function mostrarConsultaAgenda(musico) {
  duracion.campo.max = '1440';
  const estado = node('p');
  estado.setAttribute('role', 'status');
+ let horarioDisponible;
+ let revision = 0;
+ const solicitar = button('Solicitar para este horario', () => {
+  if (!horarioDisponible) return;
+  cerrarPerfil();
+  openRequest(musico, horarioDisponible);
+ });
+ solicitar.hidden = true;
+ function limpiarConsulta() {
+  revision++;
+  horarioDisponible = null;
+  solicitar.hidden = true;
+  estado.textContent = '';
+ }
  const consultar = button('Consultar disponibilidad', async () => {
   if (!inicio.campo.reportValidity() || !duracion.campo.reportValidity()) return;
+  limpiarConsulta();
+  const solicitud = revision;
+  const [fecha, hora] = inicio.campo.value.split('T');
+  const minutos = Number(duracion.campo.value);
   const desde = new Date(inicio.campo.value + '-06:00');
-  const hasta = new Date(desde.getTime() + Number(duracion.campo.value) * 60000);
+  const hasta = new Date(desde.getTime() + minutos * 60000);
   if (!(desde > new Date())) { estado.textContent = 'Selecciona una fecha futura.'; return; }
   consultar.disabled = true;
   try {
    const {data, error} = await supabaseClient.rpc('musician_busy_hours', {
     p_musician_id: musico.id, p_from: desde.toISOString(), p_to: hasta.toISOString()
    });
+   if (solicitud !== revision) return;
+   if (!error && !data.length) {
+    horarioDisponible = { fecha, hora, minutos };
+    solicitar.hidden = false;
+   }
    estado.textContent = error ? 'No se pudo consultar el horario.' : data.length
     ? 'Este horario está ocupado.' : 'Sin bloqueos registrados para este horario.';
+  } catch {
+   if (solicitud === revision) estado.textContent = 'No se pudo consultar el horario.';
   } finally { consultar.disabled = false; }
  });
- inicio.campo.addEventListener('input', () => { estado.textContent = ''; });
- duracion.campo.addEventListener('input', () => { estado.textContent = ''; });
+ inicio.campo.addEventListener('input', limpiarConsulta);
+ duracion.campo.addEventListener('input', limpiarConsulta);
  seccion.append(node('h3', 'Disponibilidad por horario'), calendarioDisponibilidad(musico, inicio.campo),
-  inicio.etiqueta, duracion.etiqueta, consultar, estado);
+  inicio.etiqueta, duracion.etiqueta, consultar, estado, solicitar);
  $('perfilPublicoDisponibilidad').after(seccion);
 }
 
