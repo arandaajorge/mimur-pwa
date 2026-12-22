@@ -1,31 +1,44 @@
-# MiMuR PWA Starter
+# MiMuR — Mi Músico Reservado
 
-## Incluye
-- Interfaz adaptable a celular y computadora.
-- Seis perfiles de músico ficticios con filtros.
-- Formulario de interés de músicos y solicitud de evento.
-- Manifest PWA, icono y service worker con caché básica.
-- Esquema SQL de referencia para Supabase.
+PWA para descubrir músicos, enviar solicitudes de contratación y gestionar ofertas y reservas. El desarrollo activo se realiza en la rama `work/mimur-dev-supabase-alignment` y se revisa mediante el PR #2 hacia `develop`.
 
-## Limitaciones actuales
-Este es un prototipo funcional local, **no una plataforma multiusuario**. Los perfiles son demostrativos. Los formularios se guardan en localStorage en el dispositivo actual; no se envían al servidor, no hay autenticación ni pagos. El esquema SQL no conecta el frontend y sus políticas RLS están incompletas intencionalmente.
+## Estado de esta rama
 
-## Ejecutar en Windows
-1. Descomprime el ZIP.
-2. Abre PowerShell dentro de esta carpeta.
-3. Con Python 3 instalado, ejecuta: `py -m http.server 8000`
-4. Abre `http://localhost:8000`.
+- Frontend conectado al proyecto Supabase de pruebas: `hzkaiqurrzqngzanmppg`.
+- Catálogo con perfiles de demostración y perfiles reales aprobados que se consultan desde Supabase.
+- Autenticación de clientes y músicos mediante Supabase Auth.
+- Solicitudes de eventos, distribución a músicos compatibles y cotizaciones.
+- Cotización del músico independiente del presupuesto orientativo del cliente.
+- Comisión MiMuR obligatoria: 10% estándar y 15% urgente, validada en servidor.
+- Consulta de disponibilidad y agenda del músico.
+- Flujo de contratación y registro de pagos de prueba; la integración OAuth/Split de Mercado Pago todavía requiere validación end-to-end.
+- PWA con manifest y service worker.
 
-Abrir el HTML con doble clic permite ver la interfaz, pero instalación PWA y service worker requieren `localhost` o HTTPS.
+## Desarrollo y seguridad
 
-## Instalar en Android
-Despliega los archivos en un hosting HTTPS, abre la URL en Chrome y usa el menú para instalar la aplicación o añadirla a pantalla de inicio. Este paquete no crea ni incluye una URL pública.
+- No apuntar esta rama al proyecto de producción ni copiar secretos privados al frontend.
+- La clave publishable de Supabase puede estar en el cliente; nunca incluir `service_role`, access tokens privados ni credenciales OAuth.
+- Las migraciones específicas de pruebas están en `supabase/sandbox/migrations/`. Aplicarlas únicamente al proyecto de pruebas correspondiente.
+- Mantener el proyecto histórico como respaldo; no aplicar allí migraciones de desarrollo.
+- Las reservas y pagos históricos no deben modificarse durante pruebas de nuevas reglas.
+- Los pagos reales no están habilitados.
 
-## Backend siguiente
-1. Crea un proyecto en Supabase.
-2. Revisa `supabase_schema.sql` y ejecútalo en un proyecto nuevo.
-3. Diseña políticas RLS para clientes, músicos y administradores y pruébalas con cuentas separadas.
-4. Conecta el frontend a Supabase con URL y clave pública `anon`.
-5. Nunca expongas `service_role` ni secretos en el navegador.
-6. Sustituye los datos de demo y localStorage por operaciones autenticadas.
-7. Define cancelaciones, reembolsos, disputas, privacidad y términos antes de abrir al público.
+## Validación automatizada
+
+GitHub Actions ejecuta `node --check app.js` y `node --check sw.js` en cada push a ramas de trabajo y en pull requests hacia `develop`. Esta comprobación valida sintaxis JavaScript; no sustituye las pruebas de navegador ni confirma la integración de pagos.
+
+## Pruebas manuales pendientes
+
+1. Crear cuenta de cliente y confirmar correo.
+2. Iniciar sesión, cerrar sesión y recuperar contraseña.
+3. Registrar/iniciar sesión como músico y editar su perfil.
+4. Consultar catálogo, filtros y perfiles.
+5. Consultar agenda, bloquear horarios y comprobar disponibilidad.
+6. Enviar una solicitud y verificar su distribución.
+7. Responder una oferta como músico y revisar honorarios, comisión y total.
+8. Confirmar contratación como cliente y comprobar folio, plazos y pagos.
+9. Validar OAuth Sandbox, vendedor de prueba, creación de orden, webhook y conciliación de pagos con Mercado Pago.
+
+## Nota sobre el catálogo
+
+Los perfiles identificados como demostración son contenido de muestra; no representan músicos contratables. Los perfiles reales dependen de la aprobación y de los datos disponibles en el proyecto de pruebas.
