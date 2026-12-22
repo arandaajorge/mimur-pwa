@@ -1,5 +1,5 @@
-const SUPABASE_URL = "https://ozsqcrwjcwkuukbbnpur.supabase.co";
-const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_ilGVLCg6aEsmZCKn82sliQ_FvUr07Gt";
+const SUPABASE_URL = "https://hzkaiqurrzqngzanmppg.supabase.co";
+const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_M6WRSPuHgpesswt0CHjL4A_ckRPOF1R";
 const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
 const $ = id => document.getElementById(id);
 const money = n => n == null ? 'Por confirmar' : new Intl.NumberFormat('es-MX',{style:'currency',currency:'MXN',maximumFractionDigits:0}).format(n);
