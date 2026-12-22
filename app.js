@@ -660,7 +660,7 @@ async function responderOfertaMusico(oferta, decision, aceptar, rechazar) {
   );
   if (entrada === null) return;
   precio = Number(entrada);
-  if (!/^\\d+$/.test(entrada.trim()) || !Number.isSafeInteger(precio) || precio < 10 || precio > 1000000) {
+  if (!/^\d+$/.test(entrada.trim()) || !Number.isSafeInteger(precio) || precio < 10 || precio > 1000000) {
    alert('Ingresa un precio entero entre $10 y $1,000,000 MXN.');
    return;
   }
@@ -677,7 +677,7 @@ async function responderOfertaMusico(oferta, decision, aceptar, rechazar) {
    '',
    'El presupuesto indicado por el cliente es orientativo.',
    '¿Enviar cotización?'
-  ].join('\\n');
+  ].join('\n');
   if (!confirm(resumen)) return;
  } else if (decision === 'declined') {
   if (!confirm('¿Rechazar esta oferta?')) return;
