@@ -161,7 +161,7 @@ Deno.serve(async request => {
       p_expires:new Date(Date.now()+token.expires_in*1000).toISOString(),
       p_tokens:await seal(encryptionKey,attempt.musician_id,{access_token:token.access_token,refresh_token:token.refresh_token})
     });
-    return stored.ok && await stored.json() === true ? back('vinculada') : callbackFailure(callbackStage, stored.status);
+    return stored.ok && await stored.json() === true ? back('vinculada') : callbackFailure(callbackStage, {status:stored.status});
   } catch {
     return request.method === 'GET' ? callbackFailure(callbackStage) : json({error:'No se pudo iniciar la vinculación.'},503);
   }
