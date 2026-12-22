@@ -452,7 +452,72 @@ function mostrarConsultaAgenda(musico) {
  $('perfilPublicoDisponibilidad').after(seccion);
 }
 
+const MP_SANDBOX_APP_ORIGIN = 'https://mimur-pruebas-checkout.stonyheather129.chatgpt.site';
+let resultadoVinculacionMP = new URL(location.href).searchParams.get('vinculacion_mp');
+
+function instalarVinculacionMercadoPago(perfil, usuario) {
+ const panel = $('panelMusico');
+ if (!panel) return;
+ let bloque = $('mpSandboxLink');
+ if (!bloque) {
+  bloque = node('section');
+  bloque.id = 'mpSandboxLink';
+  bloque.className = 'mp-sandbox-link';
+  panel.append(bloque);
+ }
+ bloque.replaceChildren();
+ if (!perfil || !usuario || !perfil.approved || SUPABASE_URL !== 'https://hzkaiqurrzqngzanmppg.supabase.co') {
+  bloque.hidden = true;
+  return;
+ }
+ bloque.hidden = false;
+ bloque.append(node('h3', 'Cuenta de Mercado Pago'));
+ const estado = node('p');
+ estado.setAttribute('role', 'status');
+ if (resultadoVinculacionMP) {
+  const mensajes = {
+   vinculada: 'La cuenta de Mercado Pago de prueba quedó vinculada.',
+   error: 'Mercado Pago no pudo completar la vinculación. Revisa las credenciales Sandbox.',
+   cancelada: 'Cancelaste la vinculación de Mercado Pago.',
+   invalida: 'El enlace de vinculación venció o no es válido. Inténtalo de nuevo.',
+   no_disponible: 'La vinculación Sandbox aún no está configurada.'
+  };
+  estado.textContent = mensajes[resultadoVinculacionMP] || 'No se pudo confirmar el estado de la vinculación.';
+  resultadoVinculacionMP = null;
+  const url = new URL(location.href);
+  url.searchParams.delete('vinculacion_mp');
+  history.replaceState(history.state, '', url.pathname + url.search + url.hash);
+ }
+ const conectar = button('Conectar Mercado Pago (prueba)', async () => {
+  conectar.disabled = true;
+  estado.textContent = 'Preparando vinculación segura…';
+  try {
+   if (location.origin !== MP_SANDBOX_APP_ORIGIN) {
+    throw new Error('Abre la versión de pruebas autorizada para vincular Mercado Pago.');
+   }
+   const {data, error} = await supabaseClient.functions.invoke('mimur-vincular-mp-sandbox', {body:{}});
+   const destino = data?.authorization_url ? new URL(data.authorization_url) : null;
+   if (error || !destino || destino.origin !== 'https://auth.mercadopago.com.mx' ||
+       destino.pathname !== '/authorization' || destino.username || destino.password) {
+    throw new Error('No se pudo iniciar la vinculación Sandbox.');
+   }
+   window.location.assign(destino.href);
+  } catch (error) {
+   estado.textContent = error.message || 'No se pudo iniciar la vinculación Sandbox.';
+   conectar.disabled = false;
+  }
+ });
+ if (location.origin !== MP_SANDBOX_APP_ORIGIN) {
+  conectar.disabled = true;
+  estado.textContent = 'La vinculación está habilitada únicamente desde la URL de pruebas autorizada.';
+ } else if (!estado.textContent) {
+  estado.textContent = 'Vincula una cuenta de vendedor de prueba para validar OAuth y Split. No se realizarán cobros reales.';
+ }
+ bloque.append(estado, conectar);
+}
+
 function actualizarPanelMusico(perfil, usuario) {
+ instalarVinculacionMercadoPago(perfil, usuario);
  mostrarAgendaMusico(usuario ? perfil : null);
  const tienePerfil = Boolean(perfil && usuario);
  $('panelMusico').hidden = !tienePerfil;
