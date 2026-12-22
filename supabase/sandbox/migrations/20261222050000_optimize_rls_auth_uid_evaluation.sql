@@ -69,7 +69,8 @@ create policy "Users read own profile" on public.profiles
 for select to authenticated
 using ((select auth.uid()) = id);
 
-drop policy if exists "Users update own profile" on public.profiles
+drop policy if exists "Users update own profile" on public.profiles;
+create policy "Users update own profile" on public.profiles
 for update to authenticated
 using ((select auth.uid()) = id)
 with check ((select auth.uid()) = id);
