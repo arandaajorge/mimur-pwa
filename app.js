@@ -70,11 +70,17 @@ function coincideGeneroMusical(musico, filtro) {
 }
 let filtroHorario = null;
 const ordenPortada = new Map();
+$('reordenarCatalogo')?.addEventListener('click', () => {
+ ordenPortada.clear();
+ render();
+});
 function prioridadPortada(musico) {
  if (!ordenPortada.has(musico.id)) ordenPortada.set(musico.id, Math.random());
  return ordenPortada.get(musico.id);
 }
 function render(){
+ const reordenar = $('reordenarCatalogo');
+ if (reordenar) reordenar.hidden = vista === 'favoritos' || Boolean($('genre').value || $('q').value.trim() || $('zone').value.trim() || filtroHorario);
  const norm = normalizarBusqueda;
  const genero = $('genre').value;
  const q = norm($('q').value), z = norm($('zone').value);
