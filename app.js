@@ -211,11 +211,17 @@ function mostrarAgendaMusico(perfil) {
   for (const bloque of data) {
    const fila = node('div');
    line(fila, fecha(bloque.starts_at) + ' – ' + fecha(bloque.ends_at));
-   fila.append(button('Quitar bloqueo', async () => {
-    const {error} = await tabla().delete().eq('id', bloque.id);
-    estado.textContent = error ? error.message : 'Bloqueo eliminado.';
-    if (!error) await cargar();
-   }));
+   const quitar = button('Quitar bloqueo', async () => {
+    if (!confirm('¿Quitar este bloqueo de tu agenda? El horario podría volver a aparecer disponible.')) return;
+    quitar.disabled = true;
+    try {
+     const {error} = await tabla().delete().eq('id', bloque.id);
+     estado.textContent = error ? 'No se pudo quitar el bloqueo: ' + error.message : 'Bloqueo eliminado.';
+     if (!error) await cargar();
+    } catch { estado.textContent = 'No se pudo quitar el bloqueo. Intenta de nuevo.'; }
+    finally { quitar.disabled = false; }
+   });
+   fila.append(quitar);
    lista.append(fila);
   }
  }
