@@ -12,6 +12,7 @@ PWA para descubrir músicos, enviar solicitudes de contratación y gestionar ofe
 - Comisión MiMuR obligatoria: 10% estándar y 15% urgente, validada en servidor.
 - Consulta de disponibilidad y agenda del músico.
 - Registro de la zona horaria IANA de cada evento; la hora se presenta en la zona elegida por el cliente.
+- Consulta pública de disponibilidad y bloqueos de agenda del músico con selección de zona horaria mexicana; los límites de cada día se convierten a UTC respetando cambios estacionales, en lugar de asumir un desplazamiento fijo de seis horas.
 - El perfil del músico permite configurar y mostrar un radio de servicio (10–200 km). Se pueden guardar coordenadas de la ubicación base del músico y del recinto, y la distribución aplica distancia geográfica Haversine cuando ambas están disponibles; si faltan coordenadas, conserva la coincidencia de municipio/zona como alternativa.
 - Flujo de contratación y registro de pagos de prueba; la integración OAuth/Split de Mercado Pago todavía requiere validación end-to-end.
 - PWA con manifest y service worker.
