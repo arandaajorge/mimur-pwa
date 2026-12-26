@@ -34,8 +34,8 @@ AS $function$
   SELECT CASE
     WHEN valor ~ ', (ciudad de mexico|distrito federal|df)$'
       THEN regexp_replace(valor, ', (ciudad de mexico|distrito federal|df)$', ', cdmx')
-    WHEN valor ~ ', (estado de mexico|mexico|edomex)$'
-      THEN regexp_replace(valor, ', (estado de mexico|mexico|edomex)$', ', edomex')
+    WHEN valor ~ ', (estado de mexico|edomex)$'
+      THEN regexp_replace(valor, ', (estado de mexico|edomex)$', ', edomex')
     ELSE valor
   END
   FROM limpio
