@@ -1,15 +1,123 @@
-const SUPABASE_URL = "https://ozsqcrwjcwkuukbbnpur.supabase.co";
-const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_ilGVLCg6aEsmZCKn82sliQ_FvUr07Gt";
+const SUPABASE_URL = "https://hzkaiqurrzqngzanmppg.supabase.co";
+const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_M6WRSPuHgpesswt0CHjL4A_ckRPOF1R";
 const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
 const $ = id => document.getElementById(id);
 const money = n => n == null ? 'Por confirmar' : new Intl.NumberFormat('es-MX',{style:'currency',currency:'MXN',maximumFractionDigits:0}).format(n);
 const safe = s => String(s ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fecha = v => v ? new Date(v).toLocaleString('es-MX',{dateStyle:'medium',timeStyle:'short',timeZone:'America/Mexico_City'}) : 'Por confirmar';
+const fechaZona = (v,z) => { const zona=typeof z==='string'&&z.trim()?z:'America/Mexico_City'; try{return v?new Date(v).toLocaleString('es-MX',{dateStyle:'medium',timeStyle:'short',timeZone:zona}):'Por confirmar';}catch{return fecha(v);} };
 const one = v => Array.isArray(v) ? v[0] : v;
 const node = (tag,text,cls) => {const n=document.createElement(tag); if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 const button = (text,fn) => {const b=node('button',text);b.type='button';b.onclick=fn;return b;};
 const line = (parent,text) => parent.appendChild(node('p',text));
 const getUser = async () => {const {data,error}=await supabaseClient.auth.getUser();return error?null:data.user;};
+const leerCoordenadas = (latitud,longitud,etiqueta) => {
+ const a=String(latitud??'').trim(), b=String(longitud??'').trim();
+ if(!a&&!b)return {latitude:null,longitude:null};
+ if(!a||!b)throw new Error('Completa latitud y longitud de '+etiqueta+', o deja ambos campos vacíos.');
+ const latitude=Number(a),longitude=Number(b);
+ if(!Number.isFinite(latitude)||latitude < -90||latitude > 90||!Number.isFinite(longitude)||longitude < -180||longitude > 180)throw new Error('Las coordenadas de '+etiqueta+' no son válidas.');
+ return {latitude,longitude};
+};
+document.querySelectorAll('[data-geolocate]').forEach(b=>b.addEventListener('click',()=>{
+ const tipo=b.dataset.geolocate,form=b.closest('form');
+ if(!navigator.geolocation){alert('Este navegador no ofrece geolocalización. Captura las coordenadas manualmente.');return;}
+ b.disabled=true;b.textContent='Obteniendo ubicación…';
+ navigator.geolocation.getCurrentPosition(pos=>{
+  const lat=form.elements[tipo==='event'?'eventLatitude':'latitude'];
+  const lon=form.elements[tipo==='event'?'eventLongitude':'longitude'];
+  if(lat&&lon){lat.value=pos.coords.latitude.toFixed(6);lon.value=pos.coords.longitude.toFixed(6);}
+  b.disabled=false;b.textContent=tipo==='event'?'Usar ubicación del recinto':'Usar mi ubicación';
+ },err=>{
+  alert(err.code===1?'No se concedió permiso de ubicación. Puedes capturar las coordenadas manualmente.':'No se pudo obtener la ubicación. Intenta de nuevo o captura las coordenadas manualmente.');
+  b.disabled=false;b.textContent=tipo==='event'?'Usar ubicación del recinto':'Usar mi ubicación';
+ },{enableHighAccuracy:true,timeout:12000,maximumAge:60000});
+}));
+
+// Zonas IANA para interpretar la hora local del evento (no la del dispositivo).
+const zonasHorariasMexico = [
+ ['America/Mexico_City','Centro · CDMX'],
+ ['America/Cancun','Quintana Roo · Cancún'],
+ ['America/Merida','Península · Mérida'],
+ ['America/Monterrey','Noreste · Monterrey'],
+ ['America/Chihuahua','Chihuahua'],
+ ['America/Ciudad_Juarez','Ciudad Juárez'],
+ ['America/Mazatlan','Pacífico · Mazatlán'],
+ ['America/Hermosillo','Sonora · Hermosillo'],
+ ['America/Tijuana','Baja California · Tijuana']
+];
+function selectorHorarioMexico(nombre) {
+ const sel=document.createElement('select');sel.name=nombre;sel.required=true;
+ for(const [valor,etiqueta] of zonasHorariasMexico){const op=document.createElement('option');op.value=valor;op.textContent=etiqueta;sel.append(op);}
+ return sel;
+}
+function instanteLocalMexico(fecha,hora,zona) {
+ if(!zonasHorariasMexico.some(([z])=>z===zona)||!/^\d{4}-\d{2}-\d{2}$/.test(fecha)||!/^\d{2}:\d{2}$/.test(hora))return new Date(NaN);
+ const base=Date.parse(fecha+'T'+hora+':00Z');
+ if(!Number.isFinite(base))return new Date(NaN);
+ const fmt=new Intl.DateTimeFormat('en-CA',{timeZone:zona,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+ const esperado=fecha+'T'+hora;
+ const candidatos=new Set();
+ for(const delta of [-36,-12,0,12,36]){
+  const t=base+delta*3600000;
+  const p=Object.fromEntries(fmt.formatToParts(new Date(t)).map(x=>[x.type,x.value]));
+  const local=p.year+'-'+p.month+'-'+p.day+'T'+p.hour+':'+p.minute;
+  const offset=Date.parse(local+':00Z')-t;
+  const candidato=base-offset;
+  const q=Object.fromEntries(fmt.formatToParts(new Date(candidato)).map(x=>[x.type,x.value]));
+  if(q.year+'-'+q.month+'-'+q.day+'T'+q.hour+':'+q.minute===esperado)candidatos.add(candidato);
+ }
+ // Una hora inexistente o ambigua por cambio horario requiere otra selección.
+ return candidatos.size===1?new Date([...candidatos][0]):new Date(NaN);
+}
+const entidadesMexico = ["Aguascalientes","Baja California","Baja California Sur","Campeche","Chiapas","Chihuahua","CDMX","Coahuila","Colima","Durango","Edomex","Guanajuato","Guerrero","Hidalgo","Jalisco","Michoacán","Morelos","Nayarit","Nuevo León","Oaxaca","Puebla","Querétaro","Quintana Roo","San Luis Potosí","Sinaloa","Sonora","Tabasco","Tamaulipas","Tlaxcala","Veracruz","Yucatán","Zacatecas"];
+const estadoNormalizado = v => normalizarBusqueda(v).replace(/[^a-z0-9 ]/g,'').trim();
+function entidadDeZona(zona) {
+ const partes=String(zona||'').split(',').map(x=>x.trim());
+ if(partes.length<2)return '';
+ const e=estadoNormalizado(partes.at(-1));
+ if(['ciudad de mexico','distrito federal','df'].includes(e))return 'CDMX';
+ if(['estado de mexico','edomex'].includes(e))return 'Edomex';
+ return entidadesMexico.find(x=>estadoNormalizado(x)===e)||'';
+}
+function selectorEntidad(id,required=false) {
+ const sel=document.createElement('select');sel.id=id;sel.name=id;sel.required=required;
+ const vacia=document.createElement('option');vacia.value='';vacia.textContent=required?'Selecciona un estado':'Todo México';sel.append(vacia);
+ for(const e of entidadesMexico){const op=document.createElement('option');op.value=e;op.textContent=e==='CDMX'?'Ciudad de México':e==='Edomex'?'Estado de México':e;sel.append(op);}
+ return sel;
+}
+function instalarUbicacionesNacionales(){
+ const filtrarSugerencias=(campo,selector)=>{
+  const lista=campo?.list;if(!lista||!selector)return;
+  const opciones=Array.from(lista.options,o=>({value:o.value,estado:entidadDeZona(o.value)}));
+  const actualizar=()=>{const estado=selector.value;lista.replaceChildren(...opciones.filter(o=>!estado||o.estado===estado).map(o=>{const op=document.createElement('option');op.value=o.value;return op;}));};
+  selector.addEventListener('change',actualizar);
+  campo.form?.addEventListener('reset',()=>setTimeout(actualizar,0));
+  actualizar();
+ };
+ const filtro=$('zone');if(!filtro)return;
+ const label=document.createElement('label');label.textContent='Estado';const estado=selectorEntidad('estadoBusqueda');label.append(estado);
+ filtro.closest('label').before(label);
+ filtrarSugerencias(filtro,estado);
+ estado.addEventListener('change',()=>{filtro.value='';render();});
+ for(const [formId,nombre,ident] of [['lead','zone','estadoMusico'],['requestForm','eventZone','estadoEvento']]){
+  const form=$(formId),zona=form?.elements[nombre];if(!zona)continue;
+  const l=document.createElement('label');l.textContent='Estado *';const sel=selectorEntidad(ident,true);l.append(sel);zona.closest('label').before(l);
+  filtrarSugerencias(zona,sel);
+  zona.placeholder='Municipio o alcaldía, o zona de servicio';
+ }
+}
+function zonaNacional(zona,estado){
+ const texto=String(zona||'').trim();const partes=texto.split(',').map(x=>x.trim());
+ if(partes.length>1&&entidadDeZona(texto))partes.pop();
+ return partes.join(', ')+', '+estado;
+}
+function sincronizarEstadoZona(form,nombre,ident){
+ const campo=form.elements[nombre],sel=form.elements[ident];if(!campo||!sel)return;
+ const e=entidadDeZona(campo.value);sel.value=e;sel.dispatchEvent(new Event('change'));
+}
+instalarUbicacionesNacionales();
+
 let vista="inicio", retornoPerfil="explorar";
 const perfilesDemostracion = [
  {id:'demo-serenata', name:'Mariachi de la Alameda', genre:'Mariachi', zone:'Cuauhtémoc, CDMX', foto:'mariachis.webp', bio:'Serenatas y celebraciones con un repertorio de rancheras y sones.', members:'Seis integrantes', repertoire:'Ranchera, bolero ranchero y son jalisciense'},
@@ -70,11 +178,17 @@ function coincideGeneroMusical(musico, filtro) {
 }
 let filtroHorario = null;
 const ordenPortada = new Map();
+$('reordenarCatalogo')?.addEventListener('click', () => {
+ ordenPortada.clear();
+ render();
+});
 function prioridadPortada(musico) {
  if (!ordenPortada.has(musico.id)) ordenPortada.set(musico.id, Math.random());
  return ordenPortada.get(musico.id);
 }
 function render(){
+ const reordenar = $('reordenarCatalogo');
+ if (reordenar) reordenar.hidden = vista === 'favoritos' || Boolean($('genre').value || $('q').value.trim() || $('zone').value.trim() || $('estadoBusqueda')?.value || filtroHorario);
  const norm = normalizarBusqueda;
  const genero = $('genre').value;
  const q = norm($('q').value), z = norm($('zone').value);
@@ -100,14 +214,15 @@ function render(){
   const coincideGenero =
     coincideGeneroMusical(m, genero);
 
+  const coincideEstado = !$('estadoBusqueda')?.value || entidadDeZona(m.zone)===$('estadoBusqueda').value;
+  const zonaPerfil = norm(m.zone);
   const coincideZona =
     !z ||
-    norm(m.zone) === z ||
-    norm(m.zone).split(',')[0] === z;
+    zonaPerfil.includes(z);
 
-  return coincideTexto && coincideGenero && coincideZona && (!filtroHorario || filtroHorario.ids.has(m.id));
+  return coincideTexto && coincideGenero && coincideEstado && coincideZona && (!filtroHorario || filtroHorario.ids.has(m.id));
 });
- if (vista !== 'favoritos' && !genero && !q && !z) {
+ if (vista !== 'favoritos' && !genero && !q && !z && !$('estadoBusqueda')?.value) {
   filas.forEach(prioridadPortada);
   filas.sort((a, b) => Number(Boolean(a.demo)) - Number(Boolean(b.demo)) ||
    prioridadPortada(a) - prioridadPortada(b));
@@ -124,7 +239,7 @@ function render(){
    <div class="art">${portada}</div>
    <div class="body">
     <div class="cardheading"><h3>${safe(m.name)}</h3>${favorito}</div>
-    <div class="muted">${safe(m.genres.join(' · ')||m.genre)} · ${safe(m.zone)}</div>
+    <div class="muted">${safe(m.genres.join(' · ')||m.genre)} · ${safe(m.zone)}${m.demo?'':` · Radio ${Number(m.serviceRadiusKm)||20} km`}</div>
     ${m.demo?'':'<div class="stars"><small>Sin reseñas verificadas</small></div>'}
     <p class="muted">${safe(m.bio)}</p>
     <div class="chips"><span class="chip">${safe(m.status)}</span>${m.demo?'':'<span class="chip">Perfil MiMuR</span>'}</div>
@@ -165,7 +280,7 @@ function galeriaFotos(galeria,fotos,nombre,demo=false){
 }
 function abrirPerfilPublicoMusico(m,scroll=true){if(!m||!$('perfilPublicoMusico'))return;if(vista!=='perfil')retornoPerfil=vista;vista='perfil';perfilAbierto=m.id;aplicarVista();const p=$('perfilPublicoMusico');$('perfilPublicoNombre').textContent=m.name;$('perfilPublicoGenero').textContent=m.genres.join(' · ')||m.genre;$('perfilPublicoBio').textContent=m.bio;$('perfilPublicoZona').textContent=m.zone;$('perfilPublicoPrecio').hidden=Boolean(m.demo);$('perfilPublicoPrecio').textContent=m.price==null?'Precio por confirmar':`Desde ${money(m.price)} / ${m.unit}`;$('perfilPublicoDisponibilidad').textContent=m.status;
  mostrarConsultaAgenda(m);
- let d=$('perfilPublicoDetalles');if(!d){d=node('div');d.id='perfilPublicoDetalles';$('perfilPublicoBio').after(d);}d.replaceChildren();for(const [t,v] of [['Experiencia',m.experience],['Integrantes',m.members],['Equipo',m.equipment],['Servicios',m.services],['Repertorio',m.repertoire]]){if(v&&v.length){const s=node('div');s.append(node('h4',t),node('p',Array.isArray(v)?v.join(' · '):v));d.append(s);}}
+ let d=$('perfilPublicoDetalles');if(!d){d=node('div');d.id='perfilPublicoDetalles';$('perfilPublicoBio').after(d);}d.replaceChildren();for(const [t,v] of [['Radio de servicio',m.demo?null:`${Number(m.serviceRadiusKm)||20} km`],['Experiencia',m.experience],['Integrantes',m.members],['Equipo',m.equipment],['Servicios',m.services],['Repertorio',m.repertoire]]){if(v&&v.length){const s=node('div');s.append(node('h4',t),node('p',Array.isArray(v)?v.join(' · '):v));d.append(s);}}
  let g=$('perfilPublicoGaleria');if(!g){g=node('div');g.id='perfilPublicoGaleria';d.after(g);}galeriaFotos(g,m.photoUrls,m.name,m.demo);
  const vc=$('perfilPublicoVideo');vc.hidden=Boolean(m.demo);vc.replaceChildren();const u=httpsUrl(m.videoUrl);let id=null;if(u){if(['youtube.com','www.youtube.com','m.youtube.com'].includes(u.hostname))id=/^\/(shorts|live|embed)\//.test(u.pathname)?u.pathname.split('/')[2]:u.searchParams.get('v');else if(u.hostname==='youtu.be')id=u.pathname.split('/')[1];}
  if(id&&/^[\w-]{11}$/.test(id)){const f=node('iframe');f.src='https://www.youtube-nocookie.com/embed/'+id;f.title='Video de '+m.name;f.loading='lazy';f.allowFullscreen=true;f.allow='accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture';f.style.cssText='width:100%;border:0;border-radius:14px;display:block;margin:auto;aspect-ratio:'+(u.pathname.startsWith('/shorts/')?'9/16;max-width:320px':'16/9');vc.append(f);}else if(u&&/\.(mp4|webm|ogg)$/i.test(u.pathname)){const v=node('video');v.src=u.href;v.controls=true;v.playsInline=true;v.preload='metadata';v.style.width='100%';vc.append(v);}else vc.textContent='Video no disponible en un formato compatible.';
@@ -190,8 +305,11 @@ function mostrarAgendaMusico(perfil) {
  if (!perfil || SUPABASE_URL !== 'https://hzkaiqurrzqngzanmppg.supabase.co') return;
  const seccion = node('section');
  seccion.id = 'miAgendaMusico';
- const inicio = campoAgenda('datetime-local', 'Inicio del bloqueo (CDMX)');
- const fin = campoAgenda('datetime-local', 'Fin del bloqueo (CDMX)');
+ const zonaEtiqueta = node('label', 'Zona horaria de tu agenda');
+ const zona = selectorHorarioMexico('zonaAgendaMusico');
+ zonaEtiqueta.append(zona);
+ const inicio = campoAgenda('datetime-local', 'Inicio del bloqueo');
+ const fin = campoAgenda('datetime-local', 'Fin del bloqueo');
  const estado = node('p');
  estado.setAttribute('role', 'status');
  const lista = node('div');
@@ -204,19 +322,31 @@ function mostrarAgendaMusico(perfil) {
   if (!data.length) line(lista, 'Sin bloqueos próximos.');
   for (const bloque of data) {
    const fila = node('div');
-   line(fila, fecha(bloque.starts_at) + ' – ' + fecha(bloque.ends_at));
-   fila.append(button('Quitar bloqueo', async () => {
-    const {error} = await tabla().delete().eq('id', bloque.id);
-    estado.textContent = error ? error.message : 'Bloqueo eliminado.';
-    if (!error) await cargar();
-   }));
+   line(fila, fechaZona(bloque.starts_at,zona.value) + ' – ' + fechaZona(bloque.ends_at,zona.value));
+   const quitar = button('Quitar bloqueo', async () => {
+    if (!confirm('¿Quitar este bloqueo de tu agenda? El horario podría volver a aparecer disponible.')) return;
+    quitar.disabled = true;
+    try {
+     const {error} = await tabla().delete().eq('id', bloque.id);
+     estado.textContent = error ? 'No se pudo quitar el bloqueo: ' + error.message : 'Bloqueo eliminado.';
+     if (!error) await cargar();
+    } catch { estado.textContent = 'No se pudo quitar el bloqueo. Intenta de nuevo.'; }
+    finally { quitar.disabled = false; }
+   });
+   fila.append(quitar);
    lista.append(fila);
   }
  }
  const guardar = button('Bloquear horario', async () => {
   if (!inicio.campo.reportValidity() || !fin.campo.reportValidity()) return;
-  const desde = new Date(inicio.campo.value + '-06:00');
-  const hasta = new Date(fin.campo.value + '-06:00');
+  const [fechaInicio,horaInicio] = inicio.campo.value.split('T');
+  const [fechaFin,horaFin] = fin.campo.value.split('T');
+  const desde = instanteLocalMexico(fechaInicio,horaInicio,zona.value);
+  const hasta = instanteLocalMexico(fechaFin,horaFin,zona.value);
+  if (!Number.isFinite(desde.getTime()) || !Number.isFinite(hasta.getTime())) {
+   estado.textContent = 'La hora seleccionada no existe o es ambigua por un cambio horario. Elige otra hora.';
+   return;
+  }
   if (!(hasta > desde && hasta > new Date())) {
    estado.textContent = 'El fin debe ser posterior al inicio y al momento actual.';
    return;
@@ -228,7 +358,8 @@ function mostrarAgendaMusico(perfil) {
    if (!error) await cargar();
   } finally { guardar.disabled = false; }
  });
- seccion.append(node('h3', 'Mi agenda'), inicio.etiqueta, fin.etiqueta, guardar, estado, lista);
+ zona.addEventListener('change', cargar);
+ seccion.append(node('h3', 'Mi agenda'), zonaEtiqueta, inicio.etiqueta, fin.etiqueta, guardar, estado, lista);
  const eventos = node('div');
  eventos.setAttribute('role', 'status');
  seccion.append(node('h4', 'Próximas contrataciones'), eventos);
@@ -237,12 +368,10 @@ function mostrarAgendaMusico(perfil) {
  void cargarEventosAgenda(perfil.id, eventos);
 }
 
-
-
 async function cargarEventosAgenda(musicoId, lista) {
  lista.textContent = 'Cargando contrataciones…';
  const {data, error} = await supabaseClient.from('offers')
-  .select('bookings!inner(booking_folio,status),event_requests!offers_event_request_id_fkey!inner(event_date,duration_minutes)')
+  .select('bookings!inner(booking_folio,status),event_requests!offers_event_request_id_fkey!inner(event_date,event_timezone,duration_minutes)')
   .eq('musician_id', musicoId)
   .in('bookings.status', ['pending_confirmation', 'confirmed', 'disputed'])
   .gte('event_requests.event_date', new Date().toISOString());
@@ -257,7 +386,7 @@ async function cargarEventosAgenda(musicoId, lista) {
  if (!eventos.length) line(lista, 'Sin contrataciones próximas.');
  for (const evento of eventos) {
   const fila = node('div');
-  line(fila, fecha(evento.event_date) + ' · ' + (estadosReserva[evento.status] || 'En revisión'));
+  line(fila, fechaZona(evento.event_date,evento.event_timezone) + ' · ' + (estadosReserva[evento.status] || 'En revisión'));
   if (evento.duration_minutes) line(fila, evento.duration_minutes + ' minutos');
   if (evento.booking_folio) line(fila, 'Folio ' + evento.booking_folio);
   lista.append(fila);
@@ -267,7 +396,8 @@ async function cargarEventosAgenda(musicoId, lista) {
 function instalarFiltroHorario() {
  if (SUPABASE_URL !== 'https://hzkaiqurrzqngzanmppg.supabase.co') return;
  const dia = $('fechaBusqueda');
- const hora = campoAgenda('time', 'Hora del evento (CDMX)');
+ const hora = campoAgenda('time', 'Hora local del evento');
+ const zonaEtiqueta=node('label','Zona horaria del evento');const zonaFiltro=selectorHorarioMexico('zonaFiltro');zonaEtiqueta.append(zonaFiltro);
  const duracion = campoAgenda('number', 'Duración en minutos', '120');
  duracion.campo.min = '1';
  duracion.campo.max = '1440';
@@ -281,8 +411,8 @@ function instalarFiltroHorario() {
   if (filtroHorario) { filtroHorario = null; render(); }
  }
  const aplicar = button('Filtrar por horario', async () => {
-  const horario = { fecha: dia.value, hora: hora.campo.value, minutos: Number(duracion.campo.value) };
-  const desde = new Date(horario.fecha + 'T' + horario.hora + ':00-06:00');
+  const horario = { fecha: dia.value, hora: hora.campo.value, minutos: Number(duracion.campo.value), zona: zonaFiltro.value };
+  const desde = instanteLocalMexico(horario.fecha,horario.hora,horario.zona);
   if (!(desde > new Date()) || !duracion.campo.reportValidity()) {
    estado.textContent = 'Selecciona una fecha y hora futuras y una duración válida.';
    return;
@@ -312,17 +442,16 @@ function instalarFiltroHorario() {
    if (solicitud === revision) estado.textContent = 'No se pudo comprobar la disponibilidad. Intenta de nuevo.';
   } finally { aplicar.disabled = false; }
  });
- for (const campo of [dia, hora.campo, duracion.campo]) campo.addEventListener('input', limpiar);
- panel.append(hora.etiqueta, duracion.etiqueta, aplicar, button('Quitar filtro de horario', limpiar), estado);
+ for (const campo of [dia, hora.campo, duracion.campo, zonaFiltro]) campo.addEventListener('input', limpiar);
+ panel.append(hora.etiqueta, zonaEtiqueta, duracion.etiqueta, aplicar, button('Quitar filtro de horario', limpiar), estado);
  dia.closest('label').after(panel);
 }
 
-function calendarioDisponibilidad(musico, campoFecha) {
- const zona = 'America/Mexico_City';
- const diaLocal = new Intl.DateTimeFormat('sv-SE', {timeZone: zona, year:'numeric', month:'2-digit', day:'2-digit'});
+function calendarioDisponibilidad(musico, campoFecha, selectorZona) {
+ const zonaActual = () => selectorZona.value || 'America/Mexico_City';
+ const fechaHoy = () => new Intl.DateTimeFormat('sv-SE', {timeZone:zonaActual(),year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
  const tituloMes = new Intl.DateTimeFormat('es-MX', {timeZone:'UTC', year:'numeric', month:'long'});
- const hoy = diaLocal.format(new Date());
- const [anioActual, mesActual] = hoy.split('-').map(Number);
+ const [anioActual, mesActual] = fechaHoy().split('-').map(Number);
  let mes = new Date(Date.UTC(anioActual, mesActual - 1, 1));
  let consulta = 0;
  const panel = node('div');
@@ -341,12 +470,19 @@ function calendarioDisponibilidad(musico, campoFecha) {
   const inicio = mes.toISOString().slice(0, 10);
   const siguienteMes = new Date(Date.UTC(mes.getUTCFullYear(), mes.getUTCMonth() + 1, 1));
   const fin = siguienteMes.toISOString().slice(0, 10);
+  const desdeMes = instanteLocalMexico(inicio,'00:00',zonaActual());
+  const hastaMes = instanteLocalMexico(fin,'00:00',zonaActual());
+  if (!Number.isFinite(desdeMes.getTime()) || !Number.isFinite(hastaMes.getTime())) {
+   aviso.textContent = 'No se pudieron convertir los límites del mes en esta zona horaria.';
+   return;
+  }
+  const hoy = fechaHoy();
   anterior.disabled = inicio <= hoy.slice(0, 7) + '-01';
-  tabla.replaceChildren(node('caption', tituloMes.format(mes)));
+  tabla.replaceChildren(node('caption', tituloMes.format(mes) + ' · ' + zonaActual()));
   aviso.textContent = 'Consultando horarios del mes…';
   try {
    const {data, error} = await supabaseClient.rpc('musician_busy_hours', {
-    p_musician_id: musico.id, p_from: inicio + 'T00:00:00-06:00', p_to: fin + 'T00:00:00-06:00'
+    p_musician_id: musico.id, p_from: desdeMes.toISOString(), p_to: hastaMes.toISOString()
    });
    if (solicitud !== consulta) return;
    if (error) throw error;
@@ -370,8 +506,11 @@ function calendarioDisponibilidad(musico, campoFecha) {
      const dia = i + columna - desfase + 1;
      if (dia >= 1 && dia <= dias) {
       const fechaDia = inicio.slice(0, 8) + String(dia).padStart(2, '0');
-      const desde = Date.parse(fechaDia + 'T00:00:00-06:00');
-      const tieneBloqueos = ocupados.some(([comienzo, termino]) => comienzo < desde + 86400000 && termino > desde);
+      const fechaSiguiente = new Date(Date.UTC(mes.getUTCFullYear(),mes.getUTCMonth(),dia+1)).toISOString().slice(0,10);
+      const desdeDia = instanteLocalMexico(fechaDia,'00:00',zonaActual());
+      const hastaDia = instanteLocalMexico(fechaSiguiente,'00:00',zonaActual());
+      const tieneBloqueos = Number.isFinite(desdeDia.getTime()) && Number.isFinite(hastaDia.getTime()) &&
+       ocupados.some(([comienzo, termino]) => comienzo < hastaDia.getTime() && termino > desdeDia.getTime());
       const elegir = button(String(dia) + (tieneBloqueos ? '*' : ''), () => {
        campoFecha.value = fechaDia + 'T' + (campoFecha.value.slice(11) || '18:00');
        campoFecha.dispatchEvent(new Event('input'));
@@ -390,6 +529,11 @@ function calendarioDisponibilidad(musico, campoFecha) {
    if (solicitud === consulta) aviso.textContent = 'No se pudo cargar el mes. Puedes consultar un horario específico abajo.';
   }
  }
+ selectorZona.addEventListener('change', () => {
+  const [anio,mesActual] = fechaHoy().split('-').map(Number);
+  mes = new Date(Date.UTC(anio,mesActual-1,1));
+  void cargarMes();
+ });
  panel.append(anterior, siguiente, tabla, aviso);
  void cargarMes();
  return panel;
@@ -400,7 +544,10 @@ function mostrarConsultaAgenda(musico) {
  if (musico.demo || SUPABASE_URL !== 'https://hzkaiqurrzqngzanmppg.supabase.co') return;
  const seccion = node('section');
  seccion.id = 'consultaAgendaMusico';
- const inicio = campoAgenda('datetime-local', 'Fecha y hora del evento (CDMX)');
+ const zonaEtiqueta = node('label','Zona horaria del evento');
+ const zona = selectorHorarioMexico('zonaAgendaConsulta');
+ zonaEtiqueta.append(zona);
+ const inicio = campoAgenda('datetime-local', 'Fecha y hora del evento');
  const duracion = campoAgenda('number', 'Duración en minutos', '120');
  duracion.campo.min = '1';
  duracion.campo.max = '1440';
@@ -424,22 +571,30 @@ function mostrarConsultaAgenda(musico) {
   if (!inicio.campo.reportValidity() || !duracion.campo.reportValidity()) return;
   limpiarConsulta();
   const solicitud = revision;
-  const [fecha, hora] = inicio.campo.value.split('T');
+  const [fecha,hora] = inicio.campo.value.split('T');
   const minutos = Number(duracion.campo.value);
-  const desde = new Date(inicio.campo.value + '-06:00');
+  const desde = instanteLocalMexico(fecha,hora,zona.value);
+  if (!Number.isFinite(desde.getTime())) {
+   estado.textContent = 'La hora seleccionada no existe o es ambigua por un cambio horario. Elige otra hora.';
+   return;
+  }
   const hasta = new Date(desde.getTime() + minutos * 60000);
-  if (!(desde > new Date())) { estado.textContent = 'Selecciona una fecha futura.'; return; }
+  if (!(desde > new Date()) || !Number.isInteger(minutos) || minutos < 1 || minutos > 1440) {
+   estado.textContent = 'Selecciona una fecha futura y una duración válida.';
+   return;
+  }
   consultar.disabled = true;
   try {
    const {data, error} = await supabaseClient.rpc('musician_busy_hours', {
     p_musician_id: musico.id, p_from: desde.toISOString(), p_to: hasta.toISOString()
    });
    if (solicitud !== revision) return;
-   if (!error && !data.length) {
-    horarioDisponible = { fecha, hora, minutos };
+   if (error) throw error;
+   if (!data.length) {
+    horarioDisponible = { fecha, hora, minutos, zona:zona.value };
     solicitar.hidden = false;
    }
-   estado.textContent = error ? 'No se pudo consultar el horario.' : data.length
+   estado.textContent = data.length
     ? 'Este horario está ocupado.' : 'Sin bloqueos registrados para este horario.';
   } catch {
    if (solicitud === revision) estado.textContent = 'No se pudo consultar el horario.';
@@ -447,12 +602,78 @@ function mostrarConsultaAgenda(musico) {
  });
  inicio.campo.addEventListener('input', limpiarConsulta);
  duracion.campo.addEventListener('input', limpiarConsulta);
- seccion.append(node('h3', 'Disponibilidad por horario'), calendarioDisponibilidad(musico, inicio.campo),
+ zona.addEventListener('change', limpiarConsulta);
+ seccion.append(node('h3', 'Disponibilidad por horario'), zonaEtiqueta, calendarioDisponibilidad(musico, inicio.campo, zona),
   inicio.etiqueta, duracion.etiqueta, consultar, estado, solicitar);
  $('perfilPublicoDisponibilidad').after(seccion);
 }
 
+const MP_SANDBOX_APP_ORIGIN = 'https://mimur-pruebas-checkout.stonyheather129.chatgpt.site';
+let resultadoVinculacionMP = new URL(location.href).searchParams.get('vinculacion_mp');
+
+function instalarVinculacionMercadoPago(perfil, usuario) {
+ const panel = $('panelMusico');
+ if (!panel) return;
+ let bloque = $('mpSandboxLink');
+ if (!bloque) {
+  bloque = node('section');
+  bloque.id = 'mpSandboxLink';
+  bloque.className = 'mp-sandbox-link';
+  panel.append(bloque);
+ }
+ bloque.replaceChildren();
+ if (!perfil || !usuario || !perfil.approved || SUPABASE_URL !== 'https://hzkaiqurrzqngzanmppg.supabase.co') {
+  bloque.hidden = true;
+  return;
+ }
+ bloque.hidden = false;
+ bloque.append(node('h3', 'Cuenta de Mercado Pago'));
+ const estado = node('p');
+ estado.setAttribute('role', 'status');
+ if (resultadoVinculacionMP) {
+  const mensajes = {
+   vinculada: 'La cuenta de Mercado Pago de prueba quedó vinculada.',
+   error: 'Mercado Pago no pudo completar la vinculación. Revisa las credenciales Sandbox.',
+   cancelada: 'Cancelaste la vinculación de Mercado Pago.',
+   invalida: 'El enlace de vinculación venció o no es válido. Inténtalo de nuevo.',
+   no_disponible: 'La vinculación Sandbox aún no está configurada.'
+  };
+  estado.textContent = mensajes[resultadoVinculacionMP] || 'No se pudo confirmar el estado de la vinculación.';
+  resultadoVinculacionMP = null;
+  const url = new URL(location.href);
+  url.searchParams.delete('vinculacion_mp');
+  history.replaceState(history.state, '', url.pathname + url.search + url.hash);
+ }
+ const conectar = button('Conectar Mercado Pago (prueba)', async () => {
+  conectar.disabled = true;
+  estado.textContent = 'Preparando vinculación segura…';
+  try {
+   if (location.origin !== MP_SANDBOX_APP_ORIGIN) {
+    throw new Error('Abre la versión de pruebas autorizada para vincular Mercado Pago.');
+   }
+   const {data, error} = await supabaseClient.functions.invoke('mimur-vincular-mp-sandbox', {body:{}});
+   const destino = data?.authorization_url ? new URL(data.authorization_url) : null;
+   if (error || !destino || destino.origin !== 'https://auth.mercadopago.com.mx' ||
+       destino.pathname !== '/authorization' || destino.username || destino.password) {
+    throw new Error('No se pudo iniciar la vinculación Sandbox.');
+   }
+   window.location.assign(destino.href);
+  } catch (error) {
+   estado.textContent = error.message || 'No se pudo iniciar la vinculación Sandbox.';
+   conectar.disabled = false;
+  }
+ });
+ if (location.origin !== MP_SANDBOX_APP_ORIGIN) {
+  conectar.disabled = true;
+  estado.textContent = 'La vinculación está habilitada únicamente desde la URL de pruebas autorizada.';
+ } else if (!estado.textContent) {
+  estado.textContent = 'Vincula una cuenta de vendedor de prueba para validar OAuth y Split. No se realizarán cobros reales.';
+ }
+ bloque.append(estado, conectar);
+}
+
 function actualizarPanelMusico(perfil, usuario) {
+ instalarVinculacionMercadoPago(perfil, usuario);
  mostrarAgendaMusico(usuario ? perfil : null);
  const tienePerfil = Boolean(perfil && usuario);
  $('panelMusico').hidden = !tienePerfil;
@@ -463,11 +684,11 @@ function actualizarPanelMusico(perfil, usuario) {
    : `${perfil.artist_name} · En revisión`;
  }
 }
-async function cargarMiPerfilMusico(){const e=epoch,u=await getUser(),f=$('lead'),msg=$('leadMsg');if(e!==epoch)return;if(!u){actualizarPanelMusico(null,null);return;}const {data:p,error}=await supabaseClient.from('musicians').select('*').eq('user_id',u.id).maybeSingle();if(e!==epoch||u.id!==sesionId)return;if(error||!p){msg.textContent=error?'No se pudo cargar tu perfil.':'Todavía no tienes un perfil de músico.';actualizarPanelMusico(null,u);return;}const campos={name:p.artist_name,phone:p.phone,zone:p.zone,genre:p.genres?.[0],video:p.video_url,eventPrice:p.event_price_mxn??p.minimum_price_mxn,hourlyPrice:p.hourly_price_mxn,pricingNotes:p.pricing_notes,bio:p.bio,experience:p.experience,repertoire:p.repertoire,members:p.members,equipment:p.equipment,services:p.services,photo_urls:p.photo_urls};for(const [k,v] of Object.entries(campos))if(f.elements[k])f.elements[k].value=Array.isArray(v)?v.join('\n'):v??'';f.elements.emergency.checked=p.emergency_opt_in===true;
+async function cargarMiPerfilMusico(){const e=epoch,u=await getUser(),f=$('lead'),msg=$('leadMsg');if(e!==epoch)return;if(!u){actualizarPanelMusico(null,null);return;}const {data:p,error}=await supabaseClient.from('musicians').select('*').eq('user_id',u.id).maybeSingle();if(e!==epoch||u.id!==sesionId)return;if(error||!p){msg.textContent=error?'No se pudo cargar tu perfil.':'Todavía no tienes un perfil de músico.';actualizarPanelMusico(null,u);return;}const campos={name:p.artist_name,phone:p.phone,zone:p.zone,genre:p.genres?.[0],video:p.video_url,eventPrice:p.event_price_mxn??p.minimum_price_mxn,hourlyPrice:p.hourly_price_mxn,pricingNotes:p.pricing_notes,bio:p.bio,experience:p.experience,repertoire:p.repertoire,members:p.members,equipment:p.equipment,services:p.services,photo_urls:p.photo_urls,serviceRadiusKm:p.service_radius_km??20,latitude:p.latitude,longitude:p.longitude};for(const [k,v] of Object.entries(campos))if(f.elements[k])f.elements[k].value=Array.isArray(v)?v.join('\n'):v??'';sincronizarEstadoZona(f,'zone','estadoMusico');f.elements.emergency.checked=p.emergency_opt_in===true;
  const lista=$('listaMisFotos');if(lista){lista.replaceChildren();for(const url of p.photo_urls||[]){const c=node('div'),img=node('img');img.src=url;img.alt='Fotografía del músico';img.loading='lazy';img.style.cssText='width:130px;height:130px;object-fit:cover;border-radius:12px';c.style.cssText='display:inline-flex;flex-direction:column;gap:8px;margin:8px';const b=button('Eliminar foto',async()=>{if(!confirm('¿Eliminar esta fotografía?'))return;b.disabled=true;try{const actual=await getUser();if(actual?.id!==u.id||e!==epoch)throw new Error('La sesión cambió.');const {data:actualPerfil,error:err}=await supabaseClient.from('musicians').select('photo_urls').eq('user_id',u.id).single();if(err)throw err;const {error}=await supabaseClient.from('musicians').update({photo_urls:(actualPerfil.photo_urls||[]).filter(x=>x!==url)}).eq('user_id',u.id);if(error)throw error;const parsed=httpsUrl(url),prefix='/storage/v1/object/public/musician-photos/';if(parsed?.origin===new URL(SUPABASE_URL).origin&&parsed.pathname.startsWith(prefix)){const path=decodeURIComponent(parsed.pathname.slice(prefix.length));if(path.startsWith(u.id+'/')){const {error}=await supabaseClient.storage.from('musician-photos').remove([path]);if(error)console.warn('Archivo no eliminado',error);}}await cargarMiPerfilMusico();await cargarMusicosAprobados();}catch(error){alert(error.message);}finally{b.disabled=false;}});c.append(img,b);lista.append(c);}}
  msg.textContent=p.approved?'Tu perfil está aprobado. Puedes editar tus datos.':'Tu perfil está pendiente de aprobación.';actualizarPanelMusico(p,u);
 }
-$('lead').onsubmit=async e=>{e.preventDefault();const f=e.currentTarget,b=f.querySelector('[type="submit"]'),msg=$('leadMsg');if(b?.disabled||!f.reportValidity())return;if(b)b.disabled=true;let subidos=[],guardado=false;try{const u=await getUser();if(!u)throw new Error('Inicia sesión en Mi cuenta.');const d=Object.fromEntries(new FormData(f));const lista=v=>String(v||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean);const tarifa=v=>{if(v==null||String(v).trim()==='')return null;const n=Number(v);if(!Number.isInteger(n)||n<10||n>1000000)throw new Error('Las tarifas deben estar entre $10 y $1,000,000 MXN, sin decimales.');return n;};const event=tarifa(d.eventPrice),hour=tarifa(d.hourlyPrice);const {data:p,error}=await supabaseClient.from('musicians').select('id,photo_urls').eq('user_id',u.id).maybeSingle();if(error)throw error;const archivos=Array.from(f.elements.photo_files?.files||[]);if(archivos.length>10)throw new Error('Máximo 10 fotografías por vez.');for(const a of archivos)if(!a.type.startsWith('image/')||a.size>10*1024*1024)throw new Error('Solo imágenes de hasta 10 MB.');const fotos=[...(p?.photo_urls||[])];for(const a of archivos){const path=u.id+'/'+crypto.randomUUID()+'-'+a.name.replace(/[^a-zA-Z0-9._-]/g,'_');const {error}=await supabaseClient.storage.from('musician-photos').upload(path,a,{contentType:a.type,upsert:false});if(error)throw error;subidos.push(path);fotos.push(supabaseClient.storage.from('musician-photos').getPublicUrl(path).data.publicUrl);}const perfil={artist_name:d.name.trim(),phone:d.phone.trim(),genres:[d.genre],zone:d.zone.trim(),video_url:d.video.trim(),bio:(d.bio||'').trim(),experience:(d.experience||'').trim(),repertoire:lista(d.repertoire),members:lista(d.members),equipment:(d.equipment||'').trim(),services:lista(d.services),event_price_mxn:event,hourly_price_mxn:hour,minimum_price_mxn:event,pricing_notes:(d.pricingNotes||'').trim(),emergency_opt_in:f.elements.emergency.checked,photo_urls:fotos};msg.textContent='Guardando perfil...';const r=await (p?supabaseClient.from('musicians').update(perfil).eq('user_id',u.id):supabaseClient.from('musicians').insert({...perfil,user_id:u.id})).select('id').single();if(r.error)throw r.error;guardado=true;if(f.elements.photo_files)f.elements.photo_files.value='';await cargarMiPerfilMusico();await cargarMusicosAprobados();msg.textContent=p?'¡Perfil actualizado correctamente!':'¡Perfil registrado! Pendiente de aprobación.';}catch(error){if(!guardado&&subidos.length)await supabaseClient.storage.from('musician-photos').remove(subidos);msg.textContent='Error al guardar: '+error.message;}finally{if(b)b.disabled=false;}};
+$('lead').onsubmit=async e=>{e.preventDefault();const f=e.currentTarget,b=f.querySelector('[type="submit"]'),msg=$('leadMsg');if(b?.disabled||!f.reportValidity())return;if(b)b.disabled=true;let subidos=[],guardado=false;try{const u=await getUser();if(!u)throw new Error('Inicia sesión en Mi cuenta.');const d=Object.fromEntries(new FormData(f));const lista=v=>String(v||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean);const tarifa=v=>{if(v==null||String(v).trim()==='')return null;const n=Number(v);if(!Number.isInteger(n)||n<10||n>1000000)throw new Error('Las tarifas deben estar entre $10 y $1,000,000 MXN, sin decimales.');return n;};const event=tarifa(d.eventPrice),hour=tarifa(d.hourlyPrice),ubicacion=leerCoordenadas(d.latitude,d.longitude,'tu ubicación');const {data:p,error}=await supabaseClient.from('musicians').select('id,photo_urls').eq('user_id',u.id).maybeSingle();if(error)throw error;const archivos=Array.from(f.elements.photo_files?.files||[]);if(archivos.length>10)throw new Error('Máximo 10 fotografías por vez.');for(const a of archivos)if(!a.type.startsWith('image/')||a.size>10*1024*1024)throw new Error('Solo imágenes de hasta 10 MB.');const fotos=[...(p?.photo_urls||[])];for(const a of archivos){const path=u.id+'/'+crypto.randomUUID()+'-'+a.name.replace(/[^a-zA-Z0-9._-]/g,'_');const {error}=await supabaseClient.storage.from('musician-photos').upload(path,a,{contentType:a.type,upsert:false});if(error)throw error;subidos.push(path);fotos.push(supabaseClient.storage.from('musician-photos').getPublicUrl(path).data.publicUrl);}const perfil={artist_name:d.name.trim(),phone:d.phone.trim(),genres:[d.genre],zone:zonaNacional(d.zone,d.estadoMusico),video_url:d.video.trim(),bio:(d.bio||'').trim(),experience:(d.experience||'').trim(),repertoire:lista(d.repertoire),members:lista(d.members),equipment:(d.equipment||'').trim(),services:lista(d.services),event_price_mxn:event,hourly_price_mxn:hour,minimum_price_mxn:event,service_radius_km:Number(d.serviceRadiusKm),latitude:ubicacion.latitude,longitude:ubicacion.longitude,pricing_notes:(d.pricingNotes||'').trim(),emergency_opt_in:f.elements.emergency.checked,photo_urls:fotos};msg.textContent='Guardando perfil...';const r=await (p?supabaseClient.from('musicians').update(perfil).eq('user_id',u.id):supabaseClient.from('musicians').insert({...perfil,user_id:u.id})).select('id').single();if(r.error)throw r.error;guardado=true;if(f.elements.photo_files)f.elements.photo_files.value='';await cargarMiPerfilMusico();await cargarMusicosAprobados();msg.textContent=p?'¡Perfil actualizado correctamente!':'¡Perfil registrado! Pendiente de aprobación.';}catch(error){if(!guardado&&subidos.length)await supabaseClient.storage.from('musician-photos').remove(subidos);msg.textContent='Error al guardar: '+error.message;}finally{if(b)b.disabled=false;}};
 function openRequest(m, horario = filtroHorario?.ids.has(m?.id) ? filtroHorario.horario : null) {
  if (!m || m.demo) return;
  $('requestTitle').textContent = 'Solicitar músicos compatibles con ' + m.genre;
@@ -477,6 +698,7 @@ function openRequest(m, horario = filtroHorario?.ids.has(m?.id) ? filtroHorario.
  if (horario) {
   f.elements.date.value = horario.fecha;
   f.elements.eventTime.value = horario.hora;
+  f.elements.zonaHorariaEvento.value = horario.zona || 'America/Mexico_City';
   const minutos = String(horario.minutos);
   const duracionPredefinida = Array.from(selectorDuracion.options).some(opcion => opcion.value === minutos);
   selectorDuracion.value = duracionPredefinida ? minutos : 'custom';
@@ -486,11 +708,15 @@ function openRequest(m, horario = filtroHorario?.ids.has(m?.id) ? filtroHorario.
   f.elements.date.value = $('fechaBusqueda').value;
  }
  if (!f.elements.budget.value) f.elements.budget.value = $('presupuestoBusqueda').value;
- if (!f.elements.eventZone.value) f.elements.eventZone.value = $('zone').value || m.zone;
+ if (!f.elements.eventZone.value) f.elements.eventZone.value = $('zone').value || m.zone; sincronizarEstadoZona(f,'eventZone','estadoEvento');
  $('request').showModal();
 }
 $('close').onclick=()=>$('request').close();
-const formularioEvento=$('requestForm'),selectorDuracion=$('eventDuration'),contenedorDuracion=$('customDurationContainer'),campoDuracion=$('customDuration'),resumenHorario=$('eventTimeSummary');
+const formularioEvento=$('requestForm');
+const etiquetaZonaEvento=node('label','Zona horaria del evento *');const zonaEvento=selectorHorarioMexico('zonaHorariaEvento');etiquetaZonaEvento.append(zonaEvento);
+formularioEvento.elements.eventTime.closest('label').after(etiquetaZonaEvento);
+formularioEvento.elements.eventTime.closest('label').querySelector('small').textContent='Selecciona la hora local y la zona horaria del evento.';
+const selectorDuracion=$('eventDuration'),contenedorDuracion=$('customDurationContainer'),campoDuracion=$('customDuration'),resumenHorario=$('eventTimeSummary');
 for (const campo of [formularioEvento.elements.budget, $('presupuestoBusqueda')]) {
  campo.type = 'text';
  campo.inputMode = 'numeric';
@@ -542,7 +768,7 @@ function pesosEnLetras(cantidad) {
 function obtenerDuracionEvento(){return Number(selectorDuracion.value==='custom'?campoDuracion.value:selectorDuracion.value);}
 function actualizarHorarioEvento(){const custom=selectorDuracion.value==='custom';contenedorDuracion.hidden=!custom;campoDuracion.disabled=!custom;campoDuracion.required=custom;const h=formularioEvento.elements.eventTime.value,d=obtenerDuracionEvento();if(!h||!Number.isInteger(d)||d<1||d>1440){resumenHorario.textContent='';return;}const [a,b]=h.split(':').map(Number),fin=a*60+b+d;resumenHorario.textContent=`Inicio: ${h} · Finalización: ${String(Math.floor(fin/60)%24).padStart(2,'0')}:${String(fin%60).padStart(2,'0')}${fin>=1440?' (día siguiente)':''} · Duración: ${d} minutos`;resumenHorario.style.color='#00D6A3';}
 selectorDuracion.addEventListener('change',actualizarHorarioEvento);campoDuracion.addEventListener('input',actualizarHorarioEvento);formularioEvento.elements.eventTime.addEventListener('input',actualizarHorarioEvento);formularioEvento.addEventListener('reset',()=>setTimeout(actualizarHorarioEvento,0));actualizarHorarioEvento();
-formularioEvento.onsubmit=async e=>{e.preventDefault();const f=e.currentTarget,b=f.querySelector('[type="submit"]'),msg=$('requestMsg');if(b?.disabled||!f.reportValidity())return;if(b)b.disabled=true;try{const u=await getUser();if(!u)throw new Error('Inicia sesión para enviar una solicitud.');const d=Object.fromEntries(new FormData(f)),dt=new Date(`${d.date}T${d.eventTime}:00-06:00`),dur=obtenerDuracionEvento(),pres=leerPresupuesto(d.budget),m=catalogo.find(x=>x.id===d.musicianId);if(!m)throw new Error('No se encontró el músico seleccionado.');if(!Number.isFinite(dt.getTime())||dt.getTime()<=Date.now())throw new Error('Selecciona una fecha futura.');if(!Number.isInteger(dur)||dur<1||dur>1440)throw new Error('Duración válida: 1 a 1440 minutos.');if(pres===null){f.elements.budget.focus();throw new Error('Ingresa un presupuesto válido en pesos enteros, por ejemplo 3300 o 3,300.');}if(!confirm('Confirma tu presupuesto máximo\n\n'+money(pres)+' ('+pesosEnLetras(pres)+(pres===1?' mexicano':' mexicanos')+')\n\nIncluye la comisión de MiMuR. ¿Enviar solicitud?')){f.elements.budget.focus();return;}if (SUPABASE_URL === 'https://hzkaiqurrzqngzanmppg.supabase.co') {
+formularioEvento.onsubmit=async e=>{e.preventDefault();const f=e.currentTarget,b=f.querySelector('[type="submit"]'),msg=$('requestMsg');if(b?.disabled||!f.reportValidity())return;if(b)b.disabled=true;try{const u=await getUser();if(!u)throw new Error('Inicia sesión para enviar una solicitud.');const d=Object.fromEntries(new FormData(f)),dt=instanteLocalMexico(d.date,d.eventTime,d.zonaHorariaEvento),dur=obtenerDuracionEvento(),pres=leerPresupuesto(d.budget),m=catalogo.find(x=>x.id===d.musicianId);if(!m)throw new Error('No se encontró el músico seleccionado.');if(!Number.isFinite(dt.getTime())||dt.getTime()<=Date.now())throw new Error('Selecciona una fecha futura.');if(!Number.isInteger(dur)||dur<1||dur>1440)throw new Error('Duración válida: 1 a 1440 minutos.');const ubicacionEvento=leerCoordenadas(d.eventLatitude,d.eventLongitude,'el recinto');if(pres===null){f.elements.budget.focus();throw new Error('Ingresa un presupuesto válido en pesos enteros, por ejemplo 3300 o 3,300.');}if(!confirm('Confirma tu presupuesto máximo\n\n'+money(pres)+' ('+pesosEnLetras(pres)+(pres===1?' mexicano':' mexicanos')+')\n\nEste monto es tu presupuesto máximo, no un cargo. El total se mostrará en la cotización del músico e incluirá la comisión de MiMuR. ¿Enviar solicitud?')){f.elements.budget.focus();return;}if (SUPABASE_URL === 'https://hzkaiqurrzqngzanmppg.supabase.co') {
  msg.textContent = 'Verificando el horario del músico…';
  const {data: ocupados, error: errorHorario} = await supabaseClient.rpc('musician_busy_hours', {
   p_musician_id: m.id,
@@ -556,7 +782,7 @@ formularioEvento.onsubmit=async e=>{e.preventDefault();const f=e.currentTarget,b
   return;
  }
 }
-msg.textContent='Enviando solicitud...';const {data,error}=await supabaseClient.from('event_requests').insert({customer_id:u.id,customer_name:d.customer.trim(),customer_phone:d.phone.trim(),event_type:'Contratación musical',event_date:dt.toISOString(),duration_minutes:dur,zone:d.eventZone.trim(),genre:m.genre,budget_mxn:pres,details:d.details.trim()||null,status:'open'}).select('id').single();if(error)throw error;f.reset();const r=await supabaseClient.rpc('distribuir_solicitud_musical',{p_event_request_id:data.id});if(r.error){msg.textContent='Solicitud guardada, pero no distribuida: '+r.error.message;return;}msg.textContent=r.data>0?`¡Solicitud publicada! ${r.data} músico(s) compatible(s).`:'Solicitud guardada. No hay músicos compatibles por ahora.';await cargarContratacionesCliente();setTimeout(()=>{if($('request').open)$('request').close();},3000);}catch(error){msg.textContent=error.message;}finally{if(b)b.disabled=false;}};
+msg.textContent='Enviando solicitud...';const {data,error}=await supabaseClient.from('event_requests').insert({customer_id:u.id,customer_name:d.customer.trim(),customer_phone:d.phone.trim(),event_type:'Contratación musical',event_date:dt.toISOString(),event_timezone:d.zonaHorariaEvento,latitude:ubicacionEvento.latitude,longitude:ubicacionEvento.longitude,duration_minutes:dur,zone:zonaNacional(d.eventZone,d.estadoEvento),genre:m.genre,budget_mxn:pres,details:d.details.trim()||null,status:'open'}).select('id').single();if(error)throw error;f.reset();const r=await supabaseClient.rpc('distribuir_solicitud_musical',{p_event_request_id:data.id});if(r.error){msg.textContent='Solicitud guardada, pero no distribuida: '+r.error.message;return;}msg.textContent=r.data>0?`¡Solicitud publicada! ${r.data} músico(s) compatible(s).`:'Solicitud guardada. No hay músicos compatibles por ahora.';await cargarContratacionesCliente();setTimeout(()=>{if($('request').open)$('request').close();},3000);}catch(error){msg.textContent=error.message;}finally{if(b)b.disabled=false;}};
 function renderReservaCliente(contenedor, reserva, fechaEvento) {
  line(contenedor, 'Folio de reserva: ' + (reserva.booking_folio || 'Pendiente de consultar'));
  line(contenedor, estadosReserva[reserva.status] || reserva.status);
@@ -639,45 +865,49 @@ function panelPagos(reserva, fechaEvento){
  panel.append(pagar, mensaje);
  return panel;
 }
-async function cargarContratacionesCliente(){const lista=$('listaContratacionesCliente'),estado=$('estadoContratacionesCliente'),e=epoch;if(!lista||!estado)return;const u=await getUser();if(e!==epoch)return;lista.replaceChildren();if(!u){estado.textContent='Inicia sesión para consultar tus contrataciones.';return;}estado.textContent='Cargando tus solicitudes...';const {data,error}=await supabaseClient.from('event_requests').select('id,event_type,event_date,zone,genre,duration_minutes,budget_mxn,status,created_at,offers(id,status,musician_id,musician_price_mxn,customer_total_mxn),bookings(id,booking_folio,payment_deadline_at,accepted_offer_id,agreed_total_mxn,status,payment_mode,booking_payments(id,payment_type,amount_mxn,status,paid_at))').eq('customer_id',u.id).order('created_at',{ascending:false});if(e!==epoch||u.id!==sesionId)return;if(error){estado.textContent='No se pudieron cargar tus solicitudes: '+error.message;return;}const ids=[...new Set(data.flatMap(s=>(s.offers||[]).map(o=>o.musician_id)))];let nombres=new Map();if(ids.length){const r=await supabaseClient.from('musicians_catalog').select('id,artist_name').in('id',ids);if(!r.error)nombres=new Map(r.data.map(m=>[m.id,m.artist_name]));}if(e!==epoch)return;estado.textContent=data.length?`Tienes ${data.length} solicitud(es).`:'Todavía no has realizado solicitudes.';for(const s of data){const c=node('article',null,'oferta-musico-card');c.append(node('h3',s.event_type));line(c,'Fecha: '+fecha(s.event_date));line(c,'Zona: '+s.zone);line(c,'Género: '+s.genre);line(c,'Duración: '+(s.duration_minutes==null?'No especificada':s.duration_minutes+' minutos'));line(c,'Presupuesto: '+money(s.budget_mxn));line(c,'Estado: '+(estadosSolicitud[s.status]||s.status));c.append(node('h4','Cotizaciones de músicos'));if(!s.offers?.length)line(c,'Todavía no hay ofertas.');for(const o of s.offers||[]){const div=node('div',null,'cotizacion-cliente'),nombre=nombres.get(o.musician_id)||'Artista MiMuR';line(div,'Músico: '+nombre);line(div,'Estado: '+(estadosOferta[o.status]||o.status));if(o.customer_total_mxn!=null&&['accepted','expired'].includes(o.status)){div.append(node('strong','Total con comisión: '+money(o.customer_total_mxn)));if(o.musician_price_mxn!=null){line(div,'Honorarios del artista: '+money(o.musician_price_mxn));line(div,'Comisión MiMuR: '+money(o.customer_total_mxn-o.musician_price_mxn));}if(SUPABASE_URL==='https://hzkaiqurrzqngzanmppg.supabase.co')line(div,'Al confirmar podrás pagar en Mercado Pago desde esta contratación.');}
+async function cargarContratacionesCliente(){const lista=$('listaContratacionesCliente'),estado=$('estadoContratacionesCliente'),e=epoch;if(!lista||!estado)return;const u=await getUser();if(e!==epoch)return;lista.replaceChildren();if(!u){estado.textContent='Inicia sesión para consultar tus contrataciones.';return;}estado.textContent='Cargando tus solicitudes...';const {data,error}=await supabaseClient.from('event_requests').select('id,event_type,event_date,event_timezone,zone,genre,duration_minutes,budget_mxn,status,created_at,offers(id,status,musician_id,musician_price_mxn,customer_total_mxn),bookings(id,booking_folio,payment_deadline_at,accepted_offer_id,agreed_total_mxn,status,payment_mode,booking_payments(id,payment_type,amount_mxn,status,paid_at))').eq('customer_id',u.id).order('created_at',{ascending:false});if(e!==epoch||u.id!==sesionId)return;if(error){estado.textContent='No se pudieron cargar tus solicitudes: '+error.message;return;}const ids=[...new Set(data.flatMap(s=>(s.offers||[]).map(o=>o.musician_id)))];let nombres=new Map();if(ids.length){const r=await supabaseClient.from('musicians_catalog').select('id,artist_name').in('id',ids);if(!r.error)nombres=new Map(r.data.map(m=>[m.id,m.artist_name]));}if(e!==epoch)return;estado.textContent=data.length?`Tienes ${data.length} solicitud(es).`:'Todavía no has realizado solicitudes.';for(const s of data){const c=node('article',null,'oferta-musico-card');c.append(node('h3',s.event_type));line(c,'Fecha: '+fechaZona(s.event_date,s.event_timezone));line(c,'Zona horaria del evento: '+(s.event_timezone||'America/Mexico_City'));line(c,'Zona: '+s.zone);line(c,'Género: '+s.genre);line(c,'Duración: '+(s.duration_minutes==null?'No especificada':s.duration_minutes+' minutos'));line(c,'Presupuesto: '+money(s.budget_mxn));line(c,'Estado: '+(estadosSolicitud[s.status]||s.status));c.append(node('h4','Cotizaciones de músicos'));if(!s.offers?.length){
+line(c,'Todavía no hay ofertas.');
+if(['open','matching','offers_received'].includes(s.status)&&new Date(s.event_date)>new Date()){
+const reintentar=button('Buscar músicos de nuevo',async()=>{
+if(e!==epoch)return;
+reintentar.disabled=true;
+try{
+const resultado=await supabaseClient.rpc('distribuir_solicitud_musical',{p_event_request_id:s.id});
+if(resultado.error)throw resultado.error;
+await cargarContratacionesCliente();
+alert(resultado.data>0?'Solicitud distribuida a '+resultado.data+' músico(s).':'Por ahora no hay músicos compatibles nuevos. Puedes volver a intentar más tarde.');
+}catch(error){alert('No se pudo buscar músicos: '+error.message);reintentar.disabled=false;}
+});
+c.append(reintentar);
+}
+}for(const o of s.offers||[]){const div=node('div',null,'cotizacion-cliente'),nombre=nombres.get(o.musician_id)||'Artista MiMuR';line(div,'Músico: '+nombre);line(div,'Estado: '+(estadosOferta[o.status]||o.status));if(o.customer_total_mxn!=null&&['accepted','expired'].includes(o.status)){div.append(node('strong','Total con comisión: '+money(o.customer_total_mxn)));if(o.musician_price_mxn!=null){line(div,'Honorarios del artista: '+money(o.musician_price_mxn));line(div,'Comisión MiMuR: '+money(o.customer_total_mxn-o.musician_price_mxn));}if(SUPABASE_URL==='https://hzkaiqurrzqngzanmppg.supabase.co')line(div,'Al confirmar podrás pagar en Mercado Pago desde esta contratación.');}
 const r=(Array.isArray(s.bookings)?s.bookings:s.bookings?[s.bookings]:[]).find(x=>x.accepted_offer_id===o.id);
 if(r){renderReservaCliente(div,r,s.event_date);}else if(o.status==='accepted'&&o.customer_total_mxn!=null&&['open','matching','offers_received'].includes(s.status)&&new Date(s.event_date)>new Date()&&nombres.has(o.musician_id)){const b=button('Confirmar contratación',async()=>{if(e!==epoch||!confirm(`CONFIRMAR CONTRATACIÓN\n\nMúsico: ${nombre}\nTotal: ${money(o.customer_total_mxn)}\n\n¿Deseas confirmar?`))return;b.disabled=true;try{const r=await supabaseClient.rpc('confirmar_contratacion_cliente',{p_offer_id:o.id});if(r.error)throw r.error;const bookingId=typeof r.data==='string'?r.data:r.data?.id;let folio=null;if(bookingId){const consulta=await supabaseClient.from('bookings').select('booking_folio').eq('id',bookingId).maybeSingle();if(consulta.error)console.warn('No se pudo consultar el folio:',consulta.error);else folio=consulta.data?.booking_folio;}alert(folio?'Contratación registrada. Folio: '+folio+'\nPago pendiente.':'Contratación registrada. Pago pendiente. Consulta el folio en Mis contrataciones.');await cargarContratacionesCliente();}catch(error){alert(error.message);b.disabled=false;}});b.className='btn';div.append(b);}c.append(div);}lista.append(c);}}
 $('actualizarContratacionesCliente')?.addEventListener('click',cargarContratacionesCliente);
-async function cargarSolicitudesMusico(){const c=$('contenidoSolicitudesMusico'),e=epoch;if(!c)return;c.hidden=false;c.textContent='Cargando tus ofertas...';const u=await getUser();if(e!==epoch)return;if(!u){c.textContent='Inicia sesión.';return;}const m=await supabaseClient.from('musicians').select('id').eq('user_id',u.id).maybeSingle();if(e!==epoch)return;if(m.error||!m.data){c.textContent='No se encontró tu perfil.';return;}const {data,error}=await supabaseClient.from('offers').select('id,event_request_id,musician_price_mxn,customer_total_mxn,commission_bps,status,musician_note,created_at,bookings(id,booking_folio,accepted_offer_id,status,agreed_total_mxn,musician_payout_mxn),event_requests!offers_event_request_id_fkey(event_type,event_date,zone,genre,duration_minutes,budget_mxn,details,status)').eq('musician_id',m.data.id).order('created_at',{ascending:false});if(e!==epoch||u.id!==sesionId)return;if(error){c.textContent='No se pudieron cargar las ofertas: '+error.message;return;}c.replaceChildren(node('h3',`Mis solicitudes (${data.length})`));if(!data.length)line(c,'Aún no tienes ofertas.');for(const o of data){const s=one(o.event_requests),a=node('article',null,'oferta-musico-card');a.append(node('h4',s?.event_type||'Evento musical'));line(a,'Fecha: '+fecha(s?.event_date));line(a,'Zona: '+(s?.zone||'No especificada'));line(a,'Género: '+(s?.genre||'No especificado'));line(a,'Duración: '+(s?.duration_minutes==null?'No especificada':s.duration_minutes+' minutos'));line(a,'Presupuesto del cliente: '+money(s?.budget_mxn));line(a,'Tus honorarios: '+money(o.musician_price_mxn));line(a,'Comisión MiMuR: '+money(o.musician_price_mxn==null||o.customer_total_mxn==null?null:o.customer_total_mxn-o.musician_price_mxn));line(a,'Total para el cliente: '+money(o.customer_total_mxn));line(a,'Estado: '+(o.status==='accepted'?'Aceptada':estadosOferta[o.status]||o.status));if(s?.details)line(a,'Detalles: '+s.details);if(o.musician_note)line(a,'Nota: '+o.musician_note);const r=(Array.isArray(o.bookings)?o.bookings:o.bookings?[o.bookings]:[]).find(x=>x.accepted_offer_id===o.id);if(r){const p=node('div',null,'reserva-musico');p.append(node('h4','Contratación registrada'));line(p,'Folio: '+(r.booking_folio||'Pendiente de consultar'));line(p,estadosReserva[r.status]||r.status);line(p,'Total contratado: '+money(r.agreed_total_mxn));line(p,'Tus honorarios acordados: '+money(r.musician_payout_mxn));a.append(p);}if(o.status==='pending'&&['open','matching','offers_received'].includes(s?.status)&&new Date(s.event_date)>new Date()){const p=node('div',null,'acciones-oferta'),b=button('Aceptar oferta',()=>responderOfertaMusico(o,'accepted',b,d,s?.budget_mxn)),d=button('Rechazar oferta',()=>responderOfertaMusico(o,'declined',b,d));p.append(b,d);a.append(p);}c.append(a);}}
-async function responderOfertaMusico(oferta, decision, aceptar, rechazar, presupuesto) {
+async function cargarSolicitudesMusico(){const c=$('contenidoSolicitudesMusico'),e=epoch;if(!c)return;c.hidden=false;c.textContent='Cargando tus ofertas...';const u=await getUser();if(e!==epoch)return;if(!u){c.textContent='Inicia sesión.';return;}const m=await supabaseClient.from('musicians').select('id').eq('user_id',u.id).maybeSingle();if(e!==epoch)return;if(m.error||!m.data){c.textContent='No se encontró tu perfil.';return;}const {data,error}=await supabaseClient.from('offers').select('id,event_request_id,musician_price_mxn,customer_total_mxn,commission_bps,status,musician_note,created_at,bookings(id,booking_folio,accepted_offer_id,status,agreed_total_mxn,musician_payout_mxn),event_requests!offers_event_request_id_fkey(event_type,event_date,event_timezone,zone,genre,duration_minutes,budget_mxn,details,status)').eq('musician_id',m.data.id).order('created_at',{ascending:false});if(e!==epoch||u.id!==sesionId)return;if(error){c.textContent='No se pudieron cargar las ofertas: '+error.message;return;}c.replaceChildren(node('h3',`Mis solicitudes (${data.length})`));if(!data.length)line(c,'Aún no tienes ofertas.');for(const o of data){const s=one(o.event_requests),a=node('article',null,'oferta-musico-card');a.append(node('h4',s?.event_type||'Evento musical'));line(a,'Fecha: '+fechaZona(s?.event_date,s?.event_timezone));line(a,'Zona horaria del evento: '+(s?.event_timezone||'America/Mexico_City'));line(a,'Zona: '+(s?.zone||'No especificada'));line(a,'Género: '+(s?.genre||'No especificado'));line(a,'Duración: '+(s?.duration_minutes==null?'No especificada':s.duration_minutes+' minutos'));line(a,'Presupuesto del cliente: '+money(s?.budget_mxn));line(a,'Tus honorarios: '+money(o.musician_price_mxn));line(a,'Comisión MiMuR: '+money(o.musician_price_mxn==null||o.customer_total_mxn==null?null:o.customer_total_mxn-o.musician_price_mxn));line(a,'Total para el cliente: '+money(o.customer_total_mxn));line(a,'Estado: '+(o.status==='accepted'?'Aceptada':estadosOferta[o.status]||o.status));if(s?.details)line(a,'Detalles: '+s.details);if(o.musician_note)line(a,'Nota: '+o.musician_note);const r=(Array.isArray(o.bookings)?o.bookings:o.bookings?[o.bookings]:[]).find(x=>x.accepted_offer_id===o.id);if(r){const p=node('div',null,'reserva-musico');p.append(node('h4','Contratación registrada'));line(p,'Folio: '+(r.booking_folio||'Pendiente de consultar'));line(p,estadosReserva[r.status]||r.status);line(p,'Total contratado: '+money(r.agreed_total_mxn));line(p,'Tus honorarios acordados: '+money(r.musician_payout_mxn));a.append(p);}if(o.status==='pending'&&['open','matching','offers_received'].includes(s?.status)&&new Date(s.event_date)>new Date()){const p=node('div',null,'acciones-oferta'),b=button('Enviar cotización',()=>responderOfertaMusico(o,'accepted',b,d)),d=button('Rechazar solicitud',()=>responderOfertaMusico(o,'declined',b,d));p.append(b,d);a.append(p);}c.append(a);}}
+async function responderOfertaMusico(oferta, decision, aceptar, rechazar) {
  let precio = null;
  if (decision === 'accepted') {
   const puntosBase = oferta.commission_bps;
-  if (!Number.isInteger(puntosBase) || puntosBase < 0 || puntosBase > 10000) {
-   alert('No pudimos verificar el porcentaje de la cotización. Actualiza tus solicitudes e inténtalo de nuevo.');
+  if (!Number.isInteger(puntosBase) || ![1000, 1500].includes(puntosBase)) {
+   alert('No pudimos verificar la comisión de esta cotización. Actualiza tus solicitudes e inténtalo de nuevo.');
    return;
   }
 
-  if (!Number.isSafeInteger(presupuesto) || presupuesto < 1) {
-   alert('No pudimos consultar el presupuesto. Actualiza tus solicitudes.');
-   return;
-  }
-  const maximo = Math.min(1000000, Math.floor(((presupuesto + 1) * 10000 - 1) / (10000 + puntosBase)));
-  if (maximo < 10) {
-   alert('El presupuesto no alcanza para el mínimo de honorarios con comisión.');
-   return;
-  }
-  const entrada = prompt('Presupuesto total del cliente: ' + money(presupuesto) +
-   '\nHonorarios máximos con la comisión incluida: ' + money(maximo) + '\n\nIngresa tus honorarios en MXN.');
+  const entrada = prompt(
+   'El presupuesto del cliente es orientativo; no limita tus honorarios.\n\n' +
+   'Comisión MiMuR: ' + new Intl.NumberFormat('es-MX', {style:'percent', maximumFractionDigits:2}).format(puntosBase / 10000) +
+   '\n\nIngresa tus honorarios en MXN (sin incluir la comisión).'
+  );
   if (entrada === null) return;
   precio = Number(entrada);
-  if (!/^\d+$/.test(entrada.trim()) || precio < 10 || precio > 1000000) {
+  if (!/^\d+$/.test(entrada.trim()) || !Number.isSafeInteger(precio) || precio < 10 || precio > 1000000) {
    alert('Ingresa un precio entero entre $10 y $1,000,000 MXN.');
    return;
   }
 
   const comision = Math.floor(precio * puntosBase / 10000);
   const total = precio + comision;
-  if (total > presupuesto) {
-   alert('El total de ' + money(total) + ' supera el presupuesto de ' + money(presupuesto) +
-    '. Ingresa honorarios de hasta ' + money(maximo) + '.');
-   return;
-  }
   const tasa = new Intl.NumberFormat('es-MX', { style: 'percent', maximumFractionDigits: 2 }).format(puntosBase / 10000);
   const resumen = [
    'RESUMEN DE TU COTIZACIÓN',
@@ -685,8 +915,8 @@ async function responderOfertaMusico(oferta, decision, aceptar, rechazar, presup
    'Tus honorarios: ' + money(precio),
    'Comisión MiMuR (' + tasa + '): ' + money(comision),
    'Total para el cliente: ' + money(total),
-   'Presupuesto total del cliente: ' + money(presupuesto),
    '',
+   'El presupuesto indicado por el cliente es orientativo.',
    '¿Enviar cotización?'
   ].join('\n');
   if (!confirm(resumen)) return;
