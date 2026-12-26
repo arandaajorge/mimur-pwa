@@ -305,8 +305,11 @@ function mostrarAgendaMusico(perfil) {
  if (!perfil || SUPABASE_URL !== 'https://hzkaiqurrzqngzanmppg.supabase.co') return;
  const seccion = node('section');
  seccion.id = 'miAgendaMusico';
- const inicio = campoAgenda('datetime-local', 'Inicio del bloqueo (CDMX)');
- const fin = campoAgenda('datetime-local', 'Fin del bloqueo (CDMX)');
+ const zonaEtiqueta = node('label', 'Zona horaria de tu agenda');
+ const zona = selectorHorarioMexico('zonaAgendaMusico');
+ zonaEtiqueta.append(zona);
+ const inicio = campoAgenda('datetime-local', 'Inicio del bloqueo');
+ const fin = campoAgenda('datetime-local', 'Fin del bloqueo');
  const estado = node('p');
  estado.setAttribute('role', 'status');
  const lista = node('div');
@@ -319,7 +322,7 @@ function mostrarAgendaMusico(perfil) {
   if (!data.length) line(lista, 'Sin bloqueos próximos.');
   for (const bloque of data) {
    const fila = node('div');
-   line(fila, fecha(bloque.starts_at) + ' – ' + fecha(bloque.ends_at));
+   line(fila, fechaZona(bloque.starts_at,zona.value) + ' – ' + fechaZona(bloque.ends_at,zona.value));
    const quitar = button('Quitar bloqueo', async () => {
     if (!confirm('¿Quitar este bloqueo de tu agenda? El horario podría volver a aparecer disponible.')) return;
     quitar.disabled = true;
@@ -336,8 +339,14 @@ function mostrarAgendaMusico(perfil) {
  }
  const guardar = button('Bloquear horario', async () => {
   if (!inicio.campo.reportValidity() || !fin.campo.reportValidity()) return;
-  const desde = new Date(inicio.campo.value + '-06:00');
-  const hasta = new Date(fin.campo.value + '-06:00');
+  const [fechaInicio,horaInicio] = inicio.campo.value.split('T');
+  const [fechaFin,horaFin] = fin.campo.value.split('T');
+  const desde = instanteLocalMexico(fechaInicio,horaInicio,zona.value);
+  const hasta = instanteLocalMexico(fechaFin,horaFin,zona.value);
+  if (!Number.isFinite(desde.getTime()) || !Number.isFinite(hasta.getTime())) {
+   estado.textContent = 'La hora seleccionada no existe o es ambigua por un cambio horario. Elige otra hora.';
+   return;
+  }
   if (!(hasta > desde && hasta > new Date())) {
    estado.textContent = 'El fin debe ser posterior al inicio y al momento actual.';
    return;
@@ -349,7 +358,8 @@ function mostrarAgendaMusico(perfil) {
    if (!error) await cargar();
   } finally { guardar.disabled = false; }
  });
- seccion.append(node('h3', 'Mi agenda'), inicio.etiqueta, fin.etiqueta, guardar, estado, lista);
+ zona.addEventListener('change', cargar);
+ seccion.append(node('h3', 'Mi agenda'), zonaEtiqueta, inicio.etiqueta, fin.etiqueta, guardar, estado, lista);
  const eventos = node('div');
  eventos.setAttribute('role', 'status');
  seccion.append(node('h4', 'Próximas contrataciones'), eventos);
@@ -357,8 +367,6 @@ function mostrarAgendaMusico(perfil) {
  void cargar();
  void cargarEventosAgenda(perfil.id, eventos);
 }
-
-
 
 async function cargarEventosAgenda(musicoId, lista) {
  lista.textContent = 'Cargando contrataciones…';
@@ -439,12 +447,11 @@ function instalarFiltroHorario() {
  dia.closest('label').after(panel);
 }
 
-function calendarioDisponibilidad(musico, campoFecha) {
- const zona = 'America/Mexico_City';
- const diaLocal = new Intl.DateTimeFormat('sv-SE', {timeZone: zona, year:'numeric', month:'2-digit', day:'2-digit'});
+function calendarioDisponibilidad(musico, campoFecha, selectorZona) {
+ const zonaActual = () => selectorZona.value || 'America/Mexico_City';
+ const fechaHoy = () => new Intl.DateTimeFormat('sv-SE', {timeZone:zonaActual(),year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
  const tituloMes = new Intl.DateTimeFormat('es-MX', {timeZone:'UTC', year:'numeric', month:'long'});
- const hoy = diaLocal.format(new Date());
- const [anioActual, mesActual] = hoy.split('-').map(Number);
+ const [anioActual, mesActual] = fechaHoy().split('-').map(Number);
  let mes = new Date(Date.UTC(anioActual, mesActual - 1, 1));
  let consulta = 0;
  const panel = node('div');
@@ -463,12 +470,19 @@ function calendarioDisponibilidad(musico, campoFecha) {
   const inicio = mes.toISOString().slice(0, 10);
   const siguienteMes = new Date(Date.UTC(mes.getUTCFullYear(), mes.getUTCMonth() + 1, 1));
   const fin = siguienteMes.toISOString().slice(0, 10);
+  const desdeMes = instanteLocalMexico(inicio,'00:00',zonaActual());
+  const hastaMes = instanteLocalMexico(fin,'00:00',zonaActual());
+  if (!Number.isFinite(desdeMes.getTime()) || !Number.isFinite(hastaMes.getTime())) {
+   aviso.textContent = 'No se pudieron convertir los límites del mes en esta zona horaria.';
+   return;
+  }
+  const hoy = fechaHoy();
   anterior.disabled = inicio <= hoy.slice(0, 7) + '-01';
-  tabla.replaceChildren(node('caption', tituloMes.format(mes)));
+  tabla.replaceChildren(node('caption', tituloMes.format(mes) + ' · ' + zonaActual()));
   aviso.textContent = 'Consultando horarios del mes…';
   try {
    const {data, error} = await supabaseClient.rpc('musician_busy_hours', {
-    p_musician_id: musico.id, p_from: inicio + 'T00:00:00-06:00', p_to: fin + 'T00:00:00-06:00'
+    p_musician_id: musico.id, p_from: desdeMes.toISOString(), p_to: hastaMes.toISOString()
    });
    if (solicitud !== consulta) return;
    if (error) throw error;
@@ -492,8 +506,11 @@ function calendarioDisponibilidad(musico, campoFecha) {
      const dia = i + columna - desfase + 1;
      if (dia >= 1 && dia <= dias) {
       const fechaDia = inicio.slice(0, 8) + String(dia).padStart(2, '0');
-      const desde = Date.parse(fechaDia + 'T00:00:00-06:00');
-      const tieneBloqueos = ocupados.some(([comienzo, termino]) => comienzo < desde + 86400000 && termino > desde);
+      const fechaSiguiente = new Date(Date.UTC(mes.getUTCFullYear(),mes.getUTCMonth(),dia+1)).toISOString().slice(0,10);
+      const desdeDia = instanteLocalMexico(fechaDia,'00:00',zonaActual());
+      const hastaDia = instanteLocalMexico(fechaSiguiente,'00:00',zonaActual());
+      const tieneBloqueos = Number.isFinite(desdeDia.getTime()) && Number.isFinite(hastaDia.getTime()) &&
+       ocupados.some(([comienzo, termino]) => comienzo < hastaDia.getTime() && termino > desdeDia.getTime());
       const elegir = button(String(dia) + (tieneBloqueos ? '*' : ''), () => {
        campoFecha.value = fechaDia + 'T' + (campoFecha.value.slice(11) || '18:00');
        campoFecha.dispatchEvent(new Event('input'));
@@ -512,6 +529,11 @@ function calendarioDisponibilidad(musico, campoFecha) {
    if (solicitud === consulta) aviso.textContent = 'No se pudo cargar el mes. Puedes consultar un horario específico abajo.';
   }
  }
+ selectorZona.addEventListener('change', () => {
+  const [anio,mesActual] = fechaHoy().split('-').map(Number);
+  mes = new Date(Date.UTC(anio,mesActual-1,1));
+  void cargarMes();
+ });
  panel.append(anterior, siguiente, tabla, aviso);
  void cargarMes();
  return panel;
@@ -522,7 +544,10 @@ function mostrarConsultaAgenda(musico) {
  if (musico.demo || SUPABASE_URL !== 'https://hzkaiqurrzqngzanmppg.supabase.co') return;
  const seccion = node('section');
  seccion.id = 'consultaAgendaMusico';
- const inicio = campoAgenda('datetime-local', 'Fecha y hora del evento (CDMX)');
+ const zonaEtiqueta = node('label','Zona horaria del evento');
+ const zona = selectorHorarioMexico('zonaAgendaConsulta');
+ zonaEtiqueta.append(zona);
+ const inicio = campoAgenda('datetime-local', 'Fecha y hora del evento');
  const duracion = campoAgenda('number', 'Duración en minutos', '120');
  duracion.campo.min = '1';
  duracion.campo.max = '1440';
@@ -546,22 +571,30 @@ function mostrarConsultaAgenda(musico) {
   if (!inicio.campo.reportValidity() || !duracion.campo.reportValidity()) return;
   limpiarConsulta();
   const solicitud = revision;
-  const [fecha, hora] = inicio.campo.value.split('T');
+  const [fecha,hora] = inicio.campo.value.split('T');
   const minutos = Number(duracion.campo.value);
-  const desde = new Date(inicio.campo.value + '-06:00');
+  const desde = instanteLocalMexico(fecha,hora,zona.value);
+  if (!Number.isFinite(desde.getTime())) {
+   estado.textContent = 'La hora seleccionada no existe o es ambigua por un cambio horario. Elige otra hora.';
+   return;
+  }
   const hasta = new Date(desde.getTime() + minutos * 60000);
-  if (!(desde > new Date())) { estado.textContent = 'Selecciona una fecha futura.'; return; }
+  if (!(desde > new Date()) || !Number.isInteger(minutos) || minutos < 1 || minutos > 1440) {
+   estado.textContent = 'Selecciona una fecha futura y una duración válida.';
+   return;
+  }
   consultar.disabled = true;
   try {
    const {data, error} = await supabaseClient.rpc('musician_busy_hours', {
     p_musician_id: musico.id, p_from: desde.toISOString(), p_to: hasta.toISOString()
    });
    if (solicitud !== revision) return;
-   if (!error && !data.length) {
-    horarioDisponible = { fecha, hora, minutos };
+   if (error) throw error;
+   if (!data.length) {
+    horarioDisponible = { fecha, hora, minutos, zona:zona.value };
     solicitar.hidden = false;
    }
-   estado.textContent = error ? 'No se pudo consultar el horario.' : data.length
+   estado.textContent = data.length
     ? 'Este horario está ocupado.' : 'Sin bloqueos registrados para este horario.';
   } catch {
    if (solicitud === revision) estado.textContent = 'No se pudo consultar el horario.';
@@ -569,7 +602,8 @@ function mostrarConsultaAgenda(musico) {
  });
  inicio.campo.addEventListener('input', limpiarConsulta);
  duracion.campo.addEventListener('input', limpiarConsulta);
- seccion.append(node('h3', 'Disponibilidad por horario · hora de CDMX'), calendarioDisponibilidad(musico, inicio.campo),
+ zona.addEventListener('change', limpiarConsulta);
+ seccion.append(node('h3', 'Disponibilidad por horario'), zonaEtiqueta, calendarioDisponibilidad(musico, inicio.campo, zona),
   inicio.etiqueta, duracion.etiqueta, consultar, estado, solicitar);
  $('perfilPublicoDisponibilidad').after(seccion);
 }
