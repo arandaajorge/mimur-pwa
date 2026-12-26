@@ -11,6 +11,42 @@ const button = (text,fn) => {const b=node('button',text);b.type='button';b.oncli
 const line = (parent,text) => parent.appendChild(node('p',text));
 const getUser = async () => {const {data,error}=await supabaseClient.auth.getUser();return error?null:data.user;};
 
+// Zonas IANA para interpretar la hora local del evento (no la del dispositivo).
+const zonasHorariasMexico = [
+ ['America/Mexico_City','Centro · CDMX'],
+ ['America/Cancun','Quintana Roo · Cancún'],
+ ['America/Merida','Península · Mérida'],
+ ['America/Monterrey','Noreste · Monterrey'],
+ ['America/Chihuahua','Chihuahua'],
+ ['America/Ciudad_Juarez','Ciudad Juárez'],
+ ['America/Mazatlan','Pacífico · Mazatlán'],
+ ['America/Hermosillo','Sonora · Hermosillo'],
+ ['America/Tijuana','Baja California · Tijuana']
+];
+function selectorHorarioMexico(nombre) {
+ const sel=document.createElement('select');sel.name=nombre;sel.required=true;
+ for(const [valor,etiqueta] of zonasHorariasMexico){const op=document.createElement('option');op.value=valor;op.textContent=etiqueta;sel.append(op);}
+ return sel;
+}
+function instanteLocalMexico(fecha,hora,zona) {
+ if(!zonasHorariasMexico.some(([z])=>z===zona)||!/^\d{4}-\d{2}-\d{2}$/.test(fecha)||!/^\d{2}:\d{2}$/.test(hora))return new Date(NaN);
+ const base=Date.parse(fecha+'T'+hora+':00Z');
+ if(!Number.isFinite(base))return new Date(NaN);
+ const fmt=new Intl.DateTimeFormat('en-CA',{timeZone:zona,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+ const esperado=fecha+'T'+hora;
+ const candidatos=new Set();
+ for(const delta of [-36,-12,0,12,36]){
+  const t=base+delta*3600000;
+  const p=Object.fromEntries(fmt.formatToParts(new Date(t)).map(x=>[x.type,x.value]));
+  const local=p.year+'-'+p.month+'-'+p.day+'T'+p.hour+':'+p.minute;
+  const offset=Date.parse(local+':00Z')-t;
+  const candidato=base-offset;
+  const q=Object.fromEntries(fmt.formatToParts(new Date(candidato)).map(x=>[x.type,x.value]));
+  if(q.year+'-'+q.month+'-'+q.day+'T'+q.hour+':'+q.minute===esperado)candidatos.add(candidato);
+ }
+ // Una hora inexistente o ambigua por cambio horario requiere otra selección.
+ return candidatos.size===1?new Date([...candidatos][0]):new Date(NaN);
+}
 const entidadesMexico = ["Aguascalientes","Baja California","Baja California Sur","Campeche","Chiapas","Chihuahua","CDMX","Coahuila","Colima","Durango","Edomex","Guanajuato","Guerrero","Hidalgo","Jalisco","Michoacán","Morelos","Nayarit","Nuevo León","Oaxaca","Puebla","Querétaro","Quintana Roo","San Luis Potosí","Sinaloa","Sonora","Tabasco","Tamaulipas","Tlaxcala","Veracruz","Yucatán","Zacatecas"];
 const estadoNormalizado = v => normalizarBusqueda(v).replace(/[^a-z0-9 ]/g,'').trim();
 function entidadDeZona(zona) {
@@ -329,7 +365,8 @@ async function cargarEventosAgenda(musicoId, lista) {
 function instalarFiltroHorario() {
  if (SUPABASE_URL !== 'https://hzkaiqurrzqngzanmppg.supabase.co') return;
  const dia = $('fechaBusqueda');
- const hora = campoAgenda('time', 'Hora del evento (CDMX)');
+ const hora = campoAgenda('time', 'Hora local del evento');
+ const zonaEtiqueta=node('label','Zona horaria del evento');const zonaFiltro=selectorHorarioMexico('zonaFiltro');zonaEtiqueta.append(zonaFiltro);
  const duracion = campoAgenda('number', 'Duración en minutos', '120');
  duracion.campo.min = '1';
  duracion.campo.max = '1440';
@@ -343,8 +380,8 @@ function instalarFiltroHorario() {
   if (filtroHorario) { filtroHorario = null; render(); }
  }
  const aplicar = button('Filtrar por horario', async () => {
-  const horario = { fecha: dia.value, hora: hora.campo.value, minutos: Number(duracion.campo.value) };
-  const desde = new Date(horario.fecha + 'T' + horario.hora + ':00-06:00');
+  const horario = { fecha: dia.value, hora: hora.campo.value, minutos: Number(duracion.campo.value), zona: zonaFiltro.value };
+  const desde = instanteLocalMexico(horario.fecha,horario.hora,horario.zona);
   if (!(desde > new Date()) || !duracion.campo.reportValidity()) {
    estado.textContent = 'Selecciona una fecha y hora futuras y una duración válida.';
    return;
@@ -374,8 +411,8 @@ function instalarFiltroHorario() {
    if (solicitud === revision) estado.textContent = 'No se pudo comprobar la disponibilidad. Intenta de nuevo.';
   } finally { aplicar.disabled = false; }
  });
- for (const campo of [dia, hora.campo, duracion.campo]) campo.addEventListener('input', limpiar);
- panel.append(hora.etiqueta, duracion.etiqueta, aplicar, button('Quitar filtro de horario', limpiar), estado);
+ for (const campo of [dia, hora.campo, duracion.campo, zonaFiltro]) campo.addEventListener('input', limpiar);
+ panel.append(hora.etiqueta, zonaEtiqueta, duracion.etiqueta, aplicar, button('Quitar filtro de horario', limpiar), estado);
  dia.closest('label').after(panel);
 }
 
@@ -604,6 +641,7 @@ function openRequest(m, horario = filtroHorario?.ids.has(m?.id) ? filtroHorario.
  if (horario) {
   f.elements.date.value = horario.fecha;
   f.elements.eventTime.value = horario.hora;
+  f.elements.zonaHorariaEvento.value = horario.zona || 'America/Mexico_City';
   const minutos = String(horario.minutos);
   const duracionPredefinida = Array.from(selectorDuracion.options).some(opcion => opcion.value === minutos);
   selectorDuracion.value = duracionPredefinida ? minutos : 'custom';
@@ -617,7 +655,11 @@ function openRequest(m, horario = filtroHorario?.ids.has(m?.id) ? filtroHorario.
  $('request').showModal();
 }
 $('close').onclick=()=>$('request').close();
-const formularioEvento=$('requestForm'),selectorDuracion=$('eventDuration'),contenedorDuracion=$('customDurationContainer'),campoDuracion=$('customDuration'),resumenHorario=$('eventTimeSummary');
+const formularioEvento=$('requestForm');
+const etiquetaZonaEvento=node('label','Zona horaria del evento *');const zonaEvento=selectorHorarioMexico('zonaHorariaEvento');etiquetaZonaEvento.append(zonaEvento);
+formularioEvento.elements.eventTime.closest('label').after(etiquetaZonaEvento);
+formularioEvento.elements.eventTime.closest('label').querySelector('small').textContent='Selecciona la hora local y la zona horaria del evento.';
+const selectorDuracion=$('eventDuration'),contenedorDuracion=$('customDurationContainer'),campoDuracion=$('customDuration'),resumenHorario=$('eventTimeSummary');
 for (const campo of [formularioEvento.elements.budget, $('presupuestoBusqueda')]) {
  campo.type = 'text';
  campo.inputMode = 'numeric';
@@ -669,7 +711,7 @@ function pesosEnLetras(cantidad) {
 function obtenerDuracionEvento(){return Number(selectorDuracion.value==='custom'?campoDuracion.value:selectorDuracion.value);}
 function actualizarHorarioEvento(){const custom=selectorDuracion.value==='custom';contenedorDuracion.hidden=!custom;campoDuracion.disabled=!custom;campoDuracion.required=custom;const h=formularioEvento.elements.eventTime.value,d=obtenerDuracionEvento();if(!h||!Number.isInteger(d)||d<1||d>1440){resumenHorario.textContent='';return;}const [a,b]=h.split(':').map(Number),fin=a*60+b+d;resumenHorario.textContent=`Inicio: ${h} · Finalización: ${String(Math.floor(fin/60)%24).padStart(2,'0')}:${String(fin%60).padStart(2,'0')}${fin>=1440?' (día siguiente)':''} · Duración: ${d} minutos`;resumenHorario.style.color='#00D6A3';}
 selectorDuracion.addEventListener('change',actualizarHorarioEvento);campoDuracion.addEventListener('input',actualizarHorarioEvento);formularioEvento.elements.eventTime.addEventListener('input',actualizarHorarioEvento);formularioEvento.addEventListener('reset',()=>setTimeout(actualizarHorarioEvento,0));actualizarHorarioEvento();
-formularioEvento.onsubmit=async e=>{e.preventDefault();const f=e.currentTarget,b=f.querySelector('[type="submit"]'),msg=$('requestMsg');if(b?.disabled||!f.reportValidity())return;if(b)b.disabled=true;try{const u=await getUser();if(!u)throw new Error('Inicia sesión para enviar una solicitud.');const d=Object.fromEntries(new FormData(f)),dt=new Date(`${d.date}T${d.eventTime}:00-06:00`),dur=obtenerDuracionEvento(),pres=leerPresupuesto(d.budget),m=catalogo.find(x=>x.id===d.musicianId);if(!m)throw new Error('No se encontró el músico seleccionado.');if(!Number.isFinite(dt.getTime())||dt.getTime()<=Date.now())throw new Error('Selecciona una fecha futura.');if(!Number.isInteger(dur)||dur<1||dur>1440)throw new Error('Duración válida: 1 a 1440 minutos.');if(pres===null){f.elements.budget.focus();throw new Error('Ingresa un presupuesto válido en pesos enteros, por ejemplo 3300 o 3,300.');}if(!confirm('Confirma tu presupuesto máximo\n\n'+money(pres)+' ('+pesosEnLetras(pres)+(pres===1?' mexicano':' mexicanos')+')\n\nEste monto es tu presupuesto máximo, no un cargo. El total se mostrará en la cotización del músico e incluirá la comisión de MiMuR. ¿Enviar solicitud?')){f.elements.budget.focus();return;}if (SUPABASE_URL === 'https://hzkaiqurrzqngzanmppg.supabase.co') {
+formularioEvento.onsubmit=async e=>{e.preventDefault();const f=e.currentTarget,b=f.querySelector('[type="submit"]'),msg=$('requestMsg');if(b?.disabled||!f.reportValidity())return;if(b)b.disabled=true;try{const u=await getUser();if(!u)throw new Error('Inicia sesión para enviar una solicitud.');const d=Object.fromEntries(new FormData(f)),dt=instanteLocalMexico(d.date,d.eventTime,d.zonaHorariaEvento),dur=obtenerDuracionEvento(),pres=leerPresupuesto(d.budget),m=catalogo.find(x=>x.id===d.musicianId);if(!m)throw new Error('No se encontró el músico seleccionado.');if(!Number.isFinite(dt.getTime())||dt.getTime()<=Date.now())throw new Error('Selecciona una fecha futura.');if(!Number.isInteger(dur)||dur<1||dur>1440)throw new Error('Duración válida: 1 a 1440 minutos.');if(pres===null){f.elements.budget.focus();throw new Error('Ingresa un presupuesto válido en pesos enteros, por ejemplo 3300 o 3,300.');}if(!confirm('Confirma tu presupuesto máximo\n\n'+money(pres)+' ('+pesosEnLetras(pres)+(pres===1?' mexicano':' mexicanos')+')\n\nEste monto es tu presupuesto máximo, no un cargo. El total se mostrará en la cotización del músico e incluirá la comisión de MiMuR. ¿Enviar solicitud?')){f.elements.budget.focus();return;}if (SUPABASE_URL === 'https://hzkaiqurrzqngzanmppg.supabase.co') {
  msg.textContent = 'Verificando el horario del músico…';
  const {data: ocupados, error: errorHorario} = await supabaseClient.rpc('musician_busy_hours', {
   p_musician_id: m.id,
