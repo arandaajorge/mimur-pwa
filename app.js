@@ -24,7 +24,6 @@ document.querySelectorAll('[data-geolocate]').forEach(b=>b.addEventListener('cli
  if(!navigator.geolocation){alert('Este navegador no ofrece geolocalización. Captura las coordenadas manualmente.');return;}
  b.disabled=true;b.textContent='Obteniendo ubicación…';
  navigator.geolocation.getCurrentPosition(pos=>{
-  const prefijo=tipo==='event'?'event':'';
   const lat=form.elements[tipo==='event'?'eventLatitude':'latitude'];
   const lon=form.elements[tipo==='event'?'eventLongitude':'longitude'];
   if(lat&&lon){lat.value=pos.coords.latitude.toFixed(6);lon.value=pos.coords.longitude.toFixed(6);}
