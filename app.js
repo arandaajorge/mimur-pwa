@@ -146,10 +146,10 @@ function render(){
     coincideGeneroMusical(m, genero);
 
   const coincideEstado = !$('estadoBusqueda')?.value || entidadDeZona(m.zone)===$('estadoBusqueda').value;
+  const zonaPerfil = norm(m.zone);
   const coincideZona =
     !z ||
-    norm(m.zone) === z ||
-    norm(m.zone).split(',')[0] === z;
+    zonaPerfil.includes(z);
 
   return coincideTexto && coincideGenero && coincideEstado && coincideZona && (!filtroHorario || filtroHorario.ids.has(m.id));
 });
