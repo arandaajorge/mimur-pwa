@@ -28,13 +28,23 @@ function selectorEntidad(id,required=false) {
  return sel;
 }
 function instalarUbicacionesNacionales(){
+ const filtrarSugerencias=(campo,selector)=>{
+  const lista=campo?.list;if(!lista||!selector)return;
+  const opciones=Array.from(lista.options,o=>({value:o.value,estado:entidadDeZona(o.value)}));
+  const actualizar=()=>{const estado=selector.value;lista.replaceChildren(...opciones.filter(o=>!estado||o.estado===estado).map(o=>{const op=document.createElement('option');op.value=o.value;return op;}));};
+  selector.addEventListener('change',actualizar);
+  campo.form?.addEventListener('reset',()=>setTimeout(actualizar,0));
+  actualizar();
+ };
  const filtro=$('zone');if(!filtro)return;
  const label=document.createElement('label');label.textContent='Estado';const estado=selectorEntidad('estadoBusqueda');label.append(estado);
  filtro.closest('label').before(label);
+ filtrarSugerencias(filtro,estado);
  estado.addEventListener('change',()=>{filtro.value='';render();});
  for(const [formId,nombre,ident] of [['lead','zone','estadoMusico'],['requestForm','eventZone','estadoEvento']]){
   const form=$(formId),zona=form?.elements[nombre];if(!zona)continue;
   const l=document.createElement('label');l.textContent='Estado *';const sel=selectorEntidad(ident,true);l.append(sel);zona.closest('label').before(l);
+  filtrarSugerencias(zona,sel);
   zona.placeholder='Municipio o alcaldía, o zona de servicio';
  }
 }
@@ -45,7 +55,7 @@ function zonaNacional(zona,estado){
 }
 function sincronizarEstadoZona(form,nombre,ident){
  const campo=form.elements[nombre],sel=form.elements[ident];if(!campo||!sel)return;
- const e=entidadDeZona(campo.value);if(e)sel.value=e;
+ const e=entidadDeZona(campo.value);sel.value=e;sel.dispatchEvent(new Event('change'));
 }
 instalarUbicacionesNacionales();
 
