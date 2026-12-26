@@ -14,7 +14,8 @@ PWA para descubrir músicos, enviar solicitudes de contratación y gestionar ofe
 - Registro de la zona horaria IANA de cada evento; la hora se presenta en la zona elegida por el cliente.
 - Consulta pública de disponibilidad y bloqueos de agenda del músico con selección de zona horaria mexicana; los límites de cada día se convierten a UTC respetando cambios estacionales, en lugar de asumir un desplazamiento fijo de seis horas.
 - El perfil del músico permite configurar y mostrar un radio de servicio (10–200 km). Se pueden guardar coordenadas de la ubicación base del músico y del recinto, y la distribución aplica distancia geográfica Haversine cuando ambas están disponibles; si faltan coordenadas, conserva la coincidencia de municipio/zona como alternativa.
-- Flujo de contratación y registro de pagos de prueba; la integración OAuth/Split de Mercado Pago todavía requiere validación end-to-end.
+- Flujo de contratación y registro de pagos de prueba. El checkout actual usa preferencias Checkout Pro con el token de prueba de la plataforma; **no acredita Split de Pagos ni retención de `marketplace_fee` mediante el OAuth de cada músico**.
+- OAuth de vendedores de prueba con almacenamiento cifrado y RPC restringidas a `service_role`; aún falta demostrar una vinculación completada y una orden marketplace aceptada.
 - PWA con manifest y service worker.
 
 ## Desarrollo y seguridad
@@ -42,7 +43,7 @@ GitHub Actions ejecuta `node --check app.js` y `node --check sw.js` en cada push
 8. Confirmar contratación como cliente y comprobar folio, plazos y pagos.
 9. Probar eventos con diferentes zonas horarias y cambios de horario estacional.
 10. Completar pruebas integrales del cálculo de distancia y del permiso de geolocalización en Android; verificar casos con coordenadas faltantes y municipios limítrofes.
-11. Validar OAuth Sandbox, vendedor de prueba, creación de orden, webhook y conciliación de pagos con Mercado Pago.
+11. Implementar y validar el flujo marketplace de Mercado Pago: OAuth de cada músico, orden con el modelo de procesamiento admitido, comisión MiMuR calculada en servidor, webhook firmado y conciliación idempotente. El Checkout Pro actual solo prueba el checkout de plataforma y no sustituye Split de Pagos.
 
 ## Nota sobre el catálogo
 
