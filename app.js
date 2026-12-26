@@ -55,7 +55,7 @@ function entidadDeZona(zona) {
  if(partes.length<2)return '';
  const e=estadoNormalizado(partes.at(-1));
  if(['ciudad de mexico','distrito federal','df'].includes(e))return 'CDMX';
- if(['estado de mexico','mexico','edomex'].includes(e))return 'Edomex';
+ if(['estado de mexico','edomex'].includes(e))return 'Edomex';
  return entidadesMexico.find(x=>estadoNormalizado(x)===e)||'';
 }
 function selectorEntidad(id,required=false) {
