@@ -546,7 +546,7 @@ function mostrarConsultaAgenda(musico) {
  });
  inicio.campo.addEventListener('input', limpiarConsulta);
  duracion.campo.addEventListener('input', limpiarConsulta);
- seccion.append(node('h3', 'Disponibilidad por horario'), calendarioDisponibilidad(musico, inicio.campo),
+ seccion.append(node('h3', 'Disponibilidad por horario · hora de CDMX'), calendarioDisponibilidad(musico, inicio.campo),
   inicio.etiqueta, duracion.etiqueta, consultar, estado, solicitar);
  $('perfilPublicoDisponibilidad').after(seccion);
 }
