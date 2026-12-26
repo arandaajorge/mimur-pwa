@@ -12,7 +12,7 @@ PWA para descubrir músicos, enviar solicitudes de contratación y gestionar ofe
 - Comisión MiMuR obligatoria: 10% estándar y 15% urgente, validada en servidor.
 - Consulta de disponibilidad y agenda del músico.
 - Registro de la zona horaria IANA de cada evento; la hora se presenta en la zona elegida por el cliente.
-- El perfil del músico permite configurar y mostrar un radio de servicio (10–200 km). La distribución automática todavía utiliza coincidencia de zona; el cálculo geográfico por radio queda pendiente de capturar coordenadas válidas del lugar del evento.
+- El perfil del músico permite configurar y mostrar un radio de servicio (10–200 km). Se pueden guardar coordenadas de la ubicación base del músico y del recinto, y la distribución aplica distancia geográfica Haversine cuando ambas están disponibles; si faltan coordenadas, conserva la coincidencia de municipio/zona como alternativa.
 - Flujo de contratación y registro de pagos de prueba; la integración OAuth/Split de Mercado Pago todavía requiere validación end-to-end.
 - PWA con manifest y service worker.
 
@@ -40,7 +40,7 @@ GitHub Actions ejecuta `node --check app.js` y `node --check sw.js` en cada push
 7. Responder una oferta como músico y revisar honorarios, comisión y total.
 8. Confirmar contratación como cliente y comprobar folio, plazos y pagos.
 9. Probar eventos con diferentes zonas horarias y cambios de horario estacional.
-10. Capturar y validar coordenadas del recinto para activar la distribución por radio de servicio.
+10. Completar pruebas integrales del cálculo de distancia y del permiso de geolocalización en Android; verificar casos con coordenadas faltantes y municipios limítrofes.
 11. Validar OAuth Sandbox, vendedor de prueba, creación de orden, webhook y conciliación de pagos con Mercado Pago.
 
 ## Nota sobre el catálogo
