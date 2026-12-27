@@ -943,7 +943,7 @@ async function responderOfertaMusico(oferta, decision, aceptar, rechazar) {
 }
 $('verSolicitudesMusico')?.addEventListener('click',()=>{const c=$('contenidoSolicitudesMusico');if(c.hidden)cargarSolicitudesMusico();else c.hidden=true;});
 function actualizarPanelCliente(u){if($('panelCliente'))$('panelCliente').hidden=!u;if($('estadoContratacionesCliente'))$('estadoContratacionesCliente').textContent=u?'Tu cuenta está activa. Consulta tus solicitudes.':'Inicia sesión para consultar tus contrataciones.';}
-function actualizarSesion(session){const u=session?.user||null,id=u?.id||null;mostrarDatosAcceso(session);if(id!==sesionId){sesionId=id;epoch++;favoritos.clear();$('listaContratacionesCliente')?.replaceChildren();$('listaMisFotos')?.replaceChildren();const c=$('contenidoSolicitudesMusico');if(c){c.hidden=true;c.replaceChildren();}$('lead')?.reset();actualizarPanelMusico(null,null);render();}actualizarPanelCliente(u);if($('openAccount'))$('openAccount').textContent=u?'Mi cuenta ✓':'Mi cuenta';if($('signOut'))$('signOut').hidden=!u;$('accountAccess').hidden=!!u;if($('signIn'))$('signIn').hidden=!!u;if($('signUp'))$('signUp').hidden=!!u;if(!u&&$('leadMsg'))$('leadMsg').textContent='Inicia sesión para consultar o editar tu perfil de músico.';if(u){const e=epoch;setTimeout(async()=>{if(e!==epoch)return;await cargarMiPerfilMusico();if(e===epoch)await cargarFavoritos();},0);}}
+function actualizarSesion(session){const u=session?.user||null,id=u?.id||null;mostrarDatosAcceso(session);setTimeout(()=>cargarDatosCuenta(session),0);if(id!==sesionId){sesionId=id;epoch++;favoritos.clear();$('listaContratacionesCliente')?.replaceChildren();$('listaMisFotos')?.replaceChildren();const c=$('contenidoSolicitudesMusico');if(c){c.hidden=true;c.replaceChildren();}$('lead')?.reset();actualizarPanelMusico(null,null);render();}actualizarPanelCliente(u);if($('openAccount'))$('openAccount').textContent=u?'Mi cuenta ✓':'Mi cuenta';if($('signOut'))$('signOut').hidden=!u;$('accountAccess').hidden=!!u;if($('signIn'))$('signIn').hidden=!!u;if($('signUp'))$('signUp').hidden=!!u;if(!u&&$('leadMsg'))$('leadMsg').textContent='Inicia sesión para consultar o editar tu perfil de músico.';if(u){const e=epoch;setTimeout(async()=>{if(e!==epoch)return;await cargarMiPerfilMusico();if(e===epoch)await cargarFavoritos();},0);}}
 const authForm=$('authForm'),authMsg=$('authMsg'),account=$('accountDialog');
 const datosCuenta = document.createElement('section');
 datosCuenta.id = 'datosCuenta';
@@ -961,6 +961,70 @@ datosCuenta.innerHTML = `
  </form>`;
 account.insertBefore(datosCuenta, $('accountChoices'));
 const cambioClave = $('cambioClave');
+const perfilCuenta = document.createElement('section');
+perfilCuenta.hidden = true;
+perfilCuenta.id = 'perfilCuenta';
+perfilCuenta.innerHTML = `
+ <h3>Datos personales</h3>
+ <p>Tipo de cuenta: <strong id="rolCuenta"></strong></p>
+ <form id="formPerfilCuenta">
+  <label>Nombre<input name="display_name" maxlength="100" required autocomplete="name"></label>
+  <label>Teléfono<input name="phone" type="tel" maxlength="30" autocomplete="tel"></label>
+  <label>Ciudad<input name="city" maxlength="100" autocomplete="address-level2"></label>
+  <button type="submit" class="btn">Guardar datos</button>
+  <p role="status" aria-live="polite"></p>
+ </form>`;
+account.insertBefore(perfilCuenta, datosCuenta);
+const formPerfilCuenta = $('formPerfilCuenta');
+let perfilCuentaVersion = 0;
+async function cargarDatosCuenta(session) {
+ const version = ++perfilCuentaVersion;
+ const u = session?.user;
+ perfilCuenta.hidden = !u;
+ formPerfilCuenta.reset();
+ const msg = formPerfilCuenta.querySelector('[role="status"]');
+ const btn = formPerfilCuenta.querySelector('button');
+ msg.textContent = '';
+ $('rolCuenta').textContent = '';
+ btn.disabled = true;
+ if (!u) return;
+ msg.textContent = 'Cargando datos…';
+ try {
+  const {data,error} = await supabaseClient.from('profiles').select('display_name,phone,city,role').eq('id',u.id).single();
+  if (version !== perfilCuentaVersion) return;
+  if (error) throw error;
+  for (const campo of ['display_name','phone','city']) formPerfilCuenta.elements[campo].value = data[campo] || '';
+  $('rolCuenta').textContent = ({customer:'Cliente',musician:'Músico',admin:'Administrador'})[data.role] || data.role;
+  msg.textContent = '';
+  btn.disabled = false;
+ } catch {
+  if (version === perfilCuentaVersion) msg.textContent = 'No se pudieron cargar los datos. Vuelve a abrir tu cuenta.';
+ }
+}
+formPerfilCuenta.addEventListener('submit', async e => {
+ e.preventDefault();
+ const version = perfilCuentaVersion;
+ const {data:{session}} = await supabaseClient.auth.getSession();
+ if (!session || version !== perfilCuentaVersion) return;
+ const msg = formPerfilCuenta.querySelector('[role="status"]');
+ const btn = formPerfilCuenta.querySelector('button');
+ const nombre = formPerfilCuenta.elements.display_name.value.trim();
+ if (!nombre) {msg.textContent = 'Escribe tu nombre.';return;}
+ btn.disabled = true;
+ msg.textContent = 'Guardando…';
+ try {
+  const {error} = await supabaseClient.from('profiles').update({
+   display_name:nombre,
+   phone:formPerfilCuenta.elements.phone.value.trim() || null,
+   city:formPerfilCuenta.elements.city.value.trim() || null
+  }).eq('id',session.user.id).select('id').single();
+  if (error) throw error;
+  if (version === perfilCuentaVersion) msg.textContent = 'Datos guardados correctamente.';
+ } catch {
+  if (version === perfilCuentaVersion) msg.textContent = 'No se pudieron guardar los datos.';
+ } finally {if (version === perfilCuentaVersion) btn.disabled = false;}
+});
+
 function mostrarDatosAcceso(session) {
  const u = session?.user;
  datosCuenta.hidden = !u;
