@@ -943,8 +943,57 @@ async function responderOfertaMusico(oferta, decision, aceptar, rechazar) {
 }
 $('verSolicitudesMusico')?.addEventListener('click',()=>{const c=$('contenidoSolicitudesMusico');if(c.hidden)cargarSolicitudesMusico();else c.hidden=true;});
 function actualizarPanelCliente(u){if($('panelCliente'))$('panelCliente').hidden=!u;if($('estadoContratacionesCliente'))$('estadoContratacionesCliente').textContent=u?'Tu cuenta está activa. Consulta tus solicitudes.':'Inicia sesión para consultar tus contrataciones.';}
-function actualizarSesion(session){const u=session?.user||null,id=u?.id||null;if(id!==sesionId){sesionId=id;epoch++;favoritos.clear();$('listaContratacionesCliente')?.replaceChildren();$('listaMisFotos')?.replaceChildren();const c=$('contenidoSolicitudesMusico');if(c){c.hidden=true;c.replaceChildren();}$('lead')?.reset();actualizarPanelMusico(null,null);render();}actualizarPanelCliente(u);if($('openAccount'))$('openAccount').textContent=u?'Mi cuenta ✓':'Mi cuenta';if($('signOut'))$('signOut').hidden=!u;$('accountAccess').hidden=!!u;if($('signIn'))$('signIn').hidden=!!u;if($('signUp'))$('signUp').hidden=!!u;if(!u&&$('leadMsg'))$('leadMsg').textContent='Inicia sesión para consultar o editar tu perfil de músico.';if(u){const e=epoch;setTimeout(async()=>{if(e!==epoch)return;await cargarMiPerfilMusico();if(e===epoch)await cargarFavoritos();},0);}}
+function actualizarSesion(session){const u=session?.user||null,id=u?.id||null;mostrarDatosAcceso(session);if(id!==sesionId){sesionId=id;epoch++;favoritos.clear();$('listaContratacionesCliente')?.replaceChildren();$('listaMisFotos')?.replaceChildren();const c=$('contenidoSolicitudesMusico');if(c){c.hidden=true;c.replaceChildren();}$('lead')?.reset();actualizarPanelMusico(null,null);render();}actualizarPanelCliente(u);if($('openAccount'))$('openAccount').textContent=u?'Mi cuenta ✓':'Mi cuenta';if($('signOut'))$('signOut').hidden=!u;$('accountAccess').hidden=!!u;if($('signIn'))$('signIn').hidden=!!u;if($('signUp'))$('signUp').hidden=!!u;if(!u&&$('leadMsg'))$('leadMsg').textContent='Inicia sesión para consultar o editar tu perfil de músico.';if(u){const e=epoch;setTimeout(async()=>{if(e!==epoch)return;await cargarMiPerfilMusico();if(e===epoch)await cargarFavoritos();},0);}}
 const authForm=$('authForm'),authMsg=$('authMsg'),account=$('accountDialog');
+const datosCuenta = document.createElement('section');
+datosCuenta.id = 'datosCuenta';
+datosCuenta.hidden = true;
+datosCuenta.innerHTML = `
+ <h3>Datos de acceso</h3>
+ <p>Correo de la cuenta: <strong id="correoCuenta"></strong></p>
+ <button type="button" class="btn secondary" id="mostrarCambioClave">Cambiar contraseña</button>
+ <form id="cambioClave" hidden>
+  <label>Nueva contraseña<input name="nueva" type="password" autocomplete="new-password" minlength="12" required></label>
+  <label>Confirmar contraseña<input name="confirmacion" type="password" autocomplete="new-password" minlength="12" required></label>
+  <small>Mínimo 12 caracteres, mayúscula, minúscula, número y símbolo.</small>
+  <button class="btn" type="submit">Guardar contraseña</button>
+  <p role="status" aria-live="polite"></p>
+ </form>`;
+account.insertBefore(datosCuenta, $('accountChoices'));
+const cambioClave = $('cambioClave');
+function mostrarDatosAcceso(session) {
+ const u = session?.user;
+ datosCuenta.hidden = !u;
+ $('correoCuenta').textContent = u?.email || '';
+ cambioClave.hidden = true;
+ cambioClave.reset();
+ cambioClave.querySelector('[role="status"]').textContent = '';
+}
+$('mostrarCambioClave').addEventListener('click', () => {
+ cambioClave.hidden = !cambioClave.hidden;
+ if (!cambioClave.hidden) cambioClave.elements.nueva.focus();
+ else cambioClave.reset();
+});
+cambioClave.addEventListener('submit', async e => {
+ e.preventDefault();
+ const p = cambioClave.elements.nueva.value;
+ const msg = cambioClave.querySelector('[role="status"]');
+ const btn = cambioClave.querySelector('button');
+ if (p !== cambioClave.elements.confirmacion.value) {msg.textContent = 'Las contraseñas no coinciden.';return;}
+ if (Array.from(p).length < 12 || !/[A-Z]/.test(p) || !/[a-z]/.test(p) || !/[0-9]/.test(p) || !/[^a-zA-Z0-9\\s]/.test(p)) {
+  msg.textContent = 'La contraseña debe cumplir los requisitos indicados.';return;
+ }
+ btn.disabled = true;
+ try {
+  const {error} = await supabaseClient.auth.updateUser({password:p});
+  if (error) throw error;
+  cambioClave.reset();
+  msg.textContent = 'Contraseña actualizada.';
+ } catch {
+  msg.textContent = 'No se pudo cambiar la contraseña. Si es necesario, cierra sesión y utiliza «Olvidé mi contraseña».';
+ } finally {btn.disabled = false;}
+});
+
 let destinoCuenta = null;
 
 function mostrarOpcionesCuenta() {
