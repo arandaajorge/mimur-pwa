@@ -927,7 +927,7 @@ async function responderOfertaMusico(oferta, decision, aceptar, rechazar, solici
    catch (error) { alert('No se pudo calcular la cotización: '+error.message); return; }
    if (vista.error) { alert('No se pudo calcular la cotización: '+vista.error.message); return; }
    const cotizacion = Array.isArray(vista.data) ? vista.data[0] : vista.data;
-   if (!cotizacion) throw new Error('No se pudo calcular el total de la cotización.');
+   if (!cotizacion) { alert('No se pudo calcular el total de la cotización.'); return; }
    if (!cotizacion.within_budget) { alert('El total de tu cotización supera el presupuesto máximo del cliente. Ajusta tus honorarios.'); return; }
    const tasa = new Intl.NumberFormat('es-MX',{style:'percent',maximumFractionDigits:2}).format(cotizacion.commission_bps/10000);
    resumen = ['RESUMEN DE TU COTIZACIÓN','','Tus honorarios: '+money(cotizacion.musician_fee_mxn),'Traslado: '+money(cotizacion.travel_fee_mxn),'Comisión MiMuR ('+tasa+'): '+money(cotizacion.commission_mxn),'IVA de la comisión: '+money(cotizacion.commission_vat_mxn),'TOTAL PARA EL CLIENTE: '+money(cotizacion.quoted_total_mxn),'','Presupuesto máximo del cliente: '+money(cotizacion.budget_mxn),'El total incluye honorarios, traslado, comisión e IVA de la comisión.','¿Enviar cotización?'].join('\n');
