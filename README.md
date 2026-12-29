@@ -9,7 +9,8 @@ PWA para descubrir músicos, enviar solicitudes de contratación y gestionar ofe
 - Autenticación de clientes y músicos mediante Supabase Auth.
 - Solicitudes de eventos, distribución a músicos compatibles y cotizaciones.
 - Cotización del músico independiente del presupuesto orientativo del cliente.
-- Ofertas históricas `legacy`: conservan las reglas anteriores (10% estándar / 15% urgente) y sus importes; no deben reinterpretarse ni migrarse automáticamente.\n- Cotizaciones nuevas `v2`: política provisional en `mimur_private.commercial_policy` de 13% de comisión más 16% de IVA sobre la comisión. La política permanece en estado `draft`; no debe tratarse como tarifa comercial definitiva ni activarse en producción sin aprobación.
+- Ofertas históricas `legacy`: conservan las reglas anteriores (10% estándar / 15% urgente) y sus importes; no deben reinterpretarse ni migrarse automáticamente.
+- Cotizaciones nuevas `v2`: política provisional en `mimur_private.commercial_policy` de 13% de comisión más 16% de IVA sobre la comisión. La política permanece en estado `draft`; no debe tratarse como tarifa comercial definitiva ni activarse en producción sin aprobación.
 - Consulta de disponibilidad y agenda del músico.
 - Registro de la zona horaria IANA de cada evento; la hora se presenta en la zona elegida por el cliente.
 - Consulta pública de disponibilidad y bloqueos de agenda del músico con selección de zona horaria mexicana; los límites de cada día se convierten a UTC respetando cambios estacionales, en lugar de asumir un desplazamiento fijo de seis horas.
@@ -40,7 +41,8 @@ GitHub Actions ejecuta `node --check app.js` y `node --check sw.js` en cada push
 5. Consultar agenda, bloquear horarios y comprobar disponibilidad.
 6. Enviar una solicitud y verificar su distribución.
 7. Responder una oferta como músico y revisar honorarios, comisión y total.
-8. Confirmar contratación como cliente y comprobar folio, plazos y pagos; validar por separado las rutas `legacy` y `v2`.\n9. Verificar que las solicitudes creadas por el frontend publicado guarden `budget_includes_all_costs=true`; la publicación de vista previa debe actualizarse independientemente de GitHub Actions.
+8. Confirmar contratación como cliente y comprobar folio, plazos y pagos; validar por separado las rutas `legacy` y `v2`.
+9. Verificar que las solicitudes creadas por el frontend publicado guarden `budget_includes_all_costs=true`; la publicación de vista previa debe actualizarse independientemente de GitHub Actions.
 10. Probar eventos con diferentes zonas horarias y cambios de horario estacional.
 11. Completar pruebas integrales del cálculo de distancia y del permiso de geolocalización en Android; verificar casos con coordenadas faltantes y municipios limítrofes.
 12. Implementar y validar el flujo marketplace de Mercado Pago: OAuth de cada músico, orden con el modelo de procesamiento admitido, comisión MiMuR calculada en servidor, webhook firmado y conciliación idempotente. El Checkout Pro actual solo prueba el checkout de plataforma y no sustituye Split de Pagos.
