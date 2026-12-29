@@ -922,8 +922,10 @@ async function responderOfertaMusico(oferta, decision, aceptar, rechazar, solici
 
   let resumen;
   if (usaModeloV2) {
-   const vista = await supabaseClient.rpc('previsualizar_cotizacion_mimur',{p_offer_id:oferta.id,p_precio_mxn:precio});
-   if (vista.error) throw vista.error;
+   let vista;
+   try { vista = await supabaseClient.rpc('previsualizar_cotizacion_mimur',{p_offer_id:oferta.id,p_precio_mxn:precio}); }
+   catch (error) { alert('No se pudo calcular la cotización: '+error.message); return; }
+   if (vista.error) { alert('No se pudo calcular la cotización: '+vista.error.message); return; }
    const cotizacion = Array.isArray(vista.data) ? vista.data[0] : vista.data;
    if (!cotizacion) throw new Error('No se pudo calcular el total de la cotización.');
    if (!cotizacion.within_budget) { alert('El total de tu cotización supera el presupuesto máximo del cliente. Ajusta tus honorarios.'); return; }
@@ -944,11 +946,9 @@ async function responderOfertaMusico(oferta, decision, aceptar, rechazar, solici
 
  aceptar.disabled = rechazar.disabled = true;
  try {
-  const { error } = await supabaseClient.rpc(decision === 'accepted' && solicitud?.budget_includes_all_costs === true ? 'responder_oferta_musico_v2' : 'responder_oferta_musico', {
-   p_offer_id: oferta.id,
-   p_decision: decision,
-   p_precio_mxn: precio
-  });
+  const { error } = solicitud?.budget_includes_all_costs === true && decision === 'accepted'
+   ? await supabaseClient.rpc('responder_oferta_musico_v2',{p_offer_id:oferta.id,p_precio_mxn:precio})
+   : await supabaseClient.rpc('responder_oferta_musico',{p_offer_id:oferta.id,p_decision:decision,p_precio_mxn:precio});
   if (error) throw error;
   alert(decision === 'accepted' ? '¡Cotización enviada!' : 'Oferta rechazada.');
   await cargarSolicitudesMusico();
