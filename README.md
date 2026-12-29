@@ -8,7 +8,7 @@ PWA para descubrir músicos, enviar solicitudes de contratación y gestionar ofe
 - Catálogo con perfiles de demostración y perfiles reales aprobados que se consultan desde Supabase.
 - Autenticación de clientes y músicos mediante Supabase Auth.
 - Solicitudes de eventos, distribución a músicos compatibles y cotizaciones.
-- Cotización del músico independiente del presupuesto orientativo del cliente.
+- En solicitudes nuevas `v2`, el presupuesto del cliente es el máximo total que incluye honorarios, traslado, comisión MiMuR e IVA de la comisión; las solicitudes antiguas `legacy` conservan su comportamiento histórico.
 - Ofertas históricas `legacy`: conservan las reglas anteriores (10% estándar / 15% urgente) y sus importes; no deben reinterpretarse ni migrarse automáticamente.
 - Cotizaciones nuevas `v2`: política provisional en `mimur_private.commercial_policy` de 13% de comisión más 16% de IVA sobre la comisión. La política permanece en estado `draft`; no debe tratarse como tarifa comercial definitiva ni activarse en producción sin aprobación.
 - Consulta de disponibilidad y agenda del músico.
@@ -16,7 +16,7 @@ PWA para descubrir músicos, enviar solicitudes de contratación y gestionar ofe
 - Consulta pública de disponibilidad y bloqueos de agenda del músico con selección de zona horaria mexicana; los límites de cada día se convierten a UTC respetando cambios estacionales, en lugar de asumir un desplazamiento fijo de seis horas.
 - El perfil del músico permite configurar y mostrar un radio de servicio (10–200 km). Se pueden guardar coordenadas de la ubicación base del músico y del recinto, y la distribución aplica distancia geográfica Haversine cuando ambas están disponibles; si faltan coordenadas, conserva la coincidencia de municipio/zona como alternativa.
 - Flujo de contratación y registro de pagos de prueba. El checkout actual usa preferencias Checkout Pro con el token de prueba de la plataforma; **no acredita Split de Pagos ni retención de `marketplace_fee` mediante el OAuth de cada músico**. La tarifa de procesamiento de Mercado Pago tampoco está confirmada ni incluida en el cálculo `v2`.
-- OAuth de vendedores de prueba con almacenamiento cifrado y RPC restringidas a `service_role`; aún falta demostrar una vinculación completada y una orden marketplace aceptada.
+- OAuth de al menos un músico de prueba completado y tokens guardados cifrados en el esquema privado; todavía falta usar el token OAuth del músico para crear una orden marketplace y verificar la distribución de fondos.
 - PWA con manifest y service worker.
 
 ## Desarrollo y seguridad
