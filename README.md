@@ -50,3 +50,12 @@ GitHub Actions ejecuta `node --check app.js` y `node --check sw.js` en cada push
 ## Nota sobre el catálogo
 
 Los perfiles identificados como demostración son contenido de muestra; no representan músicos contratables. Los perfiles reales dependen de la aprobación y de los datos disponibles en el proyecto de pruebas.
+
+## Revisión de seguridad en Supabase TEST
+
+- Las tablas privadas de `mimur_private` mantienen RLS activo, sin políticas y sin privilegios de tabla para `anon` ni `authenticated`; su acceso queda reservado al backend privilegiado.
+- `public.booking_payment_attempts` y `public.mimur_redistribution_queue` también tienen RLS activo, sin políticas y sin privilegios de tabla para `anon` ni `authenticated`; no se deben abrir al cliente.
+- El asesor marca siete RPC `SECURITY DEFINER` ejecutables por `authenticated`. Se inspeccionaron sus definiciones: todas requieren una sesión autenticada y las funciones que mutan ofertas/reservas validan la propiedad correspondiente. `musician_busy_hours` solo devuelve intervalos ocupados del músico aprobado. Se mantienen como endpoints de aplicación, pero requieren pruebas de autorización negativas y positivas antes de producción.
+- El asesor no reporta funciones de esos grupos ejecutables por `anon`. No se modificaron grants ni políticas durante esta revisión.
+- La protección de contraseñas filtradas sigue deshabilitada y debe activarse desde Auth cuando se valide el impacto en las cuentas de prueba.
+- La búsqueda de código de GitHub para el nombre del secreto OAuth no encontró coincidencias; esto no sustituye un escaneo completo del historial de Git.
