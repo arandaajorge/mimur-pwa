@@ -909,10 +909,9 @@ async function responderOfertaMusico(oferta, decision, aceptar, rechazar, solici
    return;
   }
 
-  const entrada = prompt(
-   'El presupuesto del cliente es orientativo; no limita tus honorarios.\n\n' +
-   'Comisión MiMuR: ' + new Intl.NumberFormat('es-MX', {style:'percent', maximumFractionDigits:2}).format(puntosBase / 10000) +
-   '\n\nIngresa tus honorarios en MXN (sin incluir la comisión).'
+  const entrada = prompt(usaModeloV2
+   ? 'El presupuesto del cliente es el máximo TOTAL e incluye honorarios, traslado, comisión MiMuR e IVA de la comisión.\\n\\nLa comisión se calculará automáticamente según la política vigente.\\n\\nIngresa tus honorarios en MXN, sin incluir traslado ni comisión.'
+   : 'El presupuesto indicado por el cliente es orientativo.\\n\\nComisión MiMuR: ' + new Intl.NumberFormat('es-MX', {style:'percent', maximumFractionDigits:2}).format(puntosBase / 10000) + '\\n\\nIngresa tus honorarios en MXN (sin incluir la comisión).'
   );
   if (entrada === null) return;
   precio = Number(entrada);
