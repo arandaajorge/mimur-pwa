@@ -67,14 +67,19 @@ document.querySelectorAll('[data-geolocate]').forEach(b=>b.addEventListener('cli
   const lat=form.elements[tipo==='event'?'eventLatitude':'latitude'],lon=form.elements[tipo==='event'?'eventLongitude':'longitude'];
   if(tipo==='event'&&lat&&lon){lat.value=pos.coords.latitude.toFixed(6);lon.value=pos.coords.longitude.toFixed(6);}
   if(tipo==='musician'){
-   abrirMapaUbicacion(pos.coords.latitude,pos.coords.longitude);
-   mostrarEstadoUbicacion(null,null,'Tu ubicación actual está marcada solo como referencia temporal. Muévela a un punto público/general y pulsa “Usar este punto”.');
+   // Guardamos la coordenada base en campos privados; la RPC pública solo entrega
+   // el punto aproximado generado en servidor. No hace falta arrastrar un marcador.
+   lat.value=pos.coords.latitude.toFixed(6);
+   lon.value=pos.coords.longitude.toFixed(6);
+   $('selectorUbicacionMusico').hidden=true;
+   puntoUbicacionPendiente=null;
+   mostrarEstadoUbicacion(lat.value,lon.value,'Ubicación base capturada. Se guardará de forma privada; los clientes solo verán una referencia desplazada y aproximada. Guarda tu perfil para conservarla.');
   }
   b.disabled=false;b.textContent=tipo==='event'?'Usar ubicación del recinto':'Usar mi ubicación actual';
  },err=>{
   alert(err.code===1?'No se concedió permiso de ubicación. Puedes elegir el punto manualmente en el mapa.':'No se pudo obtener la ubicación. Intenta de nuevo o elige el punto manualmente en el mapa.');
   b.disabled=false;b.textContent=tipo==='event'?'Usar ubicación del recinto':'Usar mi ubicación actual';
- },{enableHighAccuracy:true,timeout:12000,maximumAge:60000});
+ },{enableHighAccuracy:false,timeout:10000,maximumAge:300000});
 }));
 
 // Zonas IANA para interpretar la hora local del evento (no la del dispositivo).
