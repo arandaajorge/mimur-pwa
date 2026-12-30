@@ -13,6 +13,7 @@ PWA para descubrir músicos, enviar solicitudes de contratación y gestionar ofe
 - Cotizaciones nuevas `v2`: política provisional en `mimur_private.commercial_policy` de 13% de comisión más 16% de IVA sobre la comisión. La política permanece en estado `draft`; no debe tratarse como tarifa comercial definitiva ni activarse en producción sin aprobación.
 - Inicio con mapa abstracto de músicos: marcadores de avatar sobre ubicaciones públicas aproximadas, sin calles, nombres de vialidades ni direcciones.
 - La ubicación base exacta del músico permanece privada; un trigger genera una referencia pública desplazada aleatoriamente entre 1.5 y 3.5 km. El mapa solo consulta la RPC pública `mimur_musician_map`, que entrega el punto aproximado.
+- Las coordenadas exactas del recinto/evento del cliente no son seleccionables directamente por clientes web ni músicos asignados; se conservan para lógica interna y se comparten con el músico únicamente por el canal de chat previsto.
 - En solicitudes nuevas `v2`, el panel del músico muestra solo el máximo que puede recibir incluyendo viáticos; no muestra el presupuesto total del cliente ni el desglose de comisión/IVA.
 - Consulta de disponibilidad y agenda del músico.
 - Registro de la zona horaria IANA de cada evento; la hora se presenta en la zona elegida por el cliente.
