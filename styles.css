@@ -91,3 +91,7 @@
 .map-marker.is-busy .map-status{background:#8c8791;box-shadow:none}
 .map-privacy{margin:10px 2px 0;font-size:12px}
 @media(max-width:600px){.mimur-map{min-height:350px}.map-marker{width:52px;height:52px}.map-heading{align-items:flex-start}}
+
+
+/* Selector privado de ubicación base del músico. */
+.location-picker{margin:12px 0;padding:12px;border:1px solid var(--line);border-radius:14px;background:#1b101f}.location-picker #mapaSelectorUbicacion{height:320px;min-height:280px;border-radius:10px;overflow:hidden;z-index:1}.location-picker .leaflet-container{font:14px system-ui,sans-serif}.location-picker .leaflet-control-attribution{font-size:10px}.location-fields #estadoUbicacionMusico{margin:8px 0;color:var(--accent)}
