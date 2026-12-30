@@ -31,7 +31,11 @@ function abrirMapaUbicacion(lat,lon){
  panel.hidden=false;
  if(!mapaSelectorUbicacion){
   mapaSelectorUbicacion=L.map('mapaSelectorUbicacion').setView([19.4326,-99.1332],11);
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(mapaSelectorUbicacion);
+  const capaCarto=L.tileLayer('https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{maxZoom:19,attribution:'© OpenStreetMap © CARTO',subdomains:'abcd'});
+  const capaOSM=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'});
+  let respaldoActivado=false;
+  capaCarto.on('tileerror',()=>{if(!respaldoActivado){respaldoActivado=true;mapaSelectorUbicacion.removeLayer(capaCarto);capaOSM.addTo(mapaSelectorUbicacion);}});
+  capaCarto.addTo(mapaSelectorUbicacion);
   mapaSelectorUbicacion.on('click',e=>colocarMarcadorUbicacion(e.latlng.lat,e.latlng.lng));
  }
  const punto=Number.isFinite(Number(lat))&&Number.isFinite(Number(lon))?[Number(lat),Number(lon)]:null;
