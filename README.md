@@ -11,6 +11,9 @@ PWA para descubrir músicos, enviar solicitudes de contratación y gestionar ofe
 - En solicitudes nuevas `v2`, el presupuesto del cliente es el máximo total que incluye honorarios, traslado, comisión MiMuR e IVA de la comisión; las solicitudes antiguas `legacy` conservan su comportamiento histórico.
 - Ofertas históricas `legacy`: conservan las reglas anteriores (10% estándar / 15% urgente) y sus importes; no deben reinterpretarse ni migrarse automáticamente.
 - Cotizaciones nuevas `v2`: política provisional en `mimur_private.commercial_policy` de 13% de comisión más 16% de IVA sobre la comisión. La política permanece en estado `draft`; no debe tratarse como tarifa comercial definitiva ni activarse en producción sin aprobación.
+- Inicio con mapa abstracto de músicos: marcadores de avatar sobre ubicaciones públicas aproximadas, sin calles, nombres de vialidades ni direcciones.
+- La ubicación base exacta del músico permanece privada; un trigger genera una referencia pública desplazada aleatoriamente entre 1.5 y 3.5 km. El mapa solo consulta la RPC pública `mimur_musician_map`, que entrega el punto aproximado.
+- En solicitudes nuevas `v2`, el panel del músico muestra solo el máximo que puede recibir incluyendo viáticos; no muestra el presupuesto total del cliente ni el desglose de comisión/IVA.
 - Consulta de disponibilidad y agenda del músico.
 - Registro de la zona horaria IANA de cada evento; la hora se presenta en la zona elegida por el cliente.
 - Consulta pública de disponibilidad y bloqueos de agenda del músico con selección de zona horaria mexicana; los límites de cada día se convierten a UTC respetando cambios estacionales, en lugar de asumir un desplazamiento fijo de seis horas.
@@ -23,7 +26,7 @@ PWA para descubrir músicos, enviar solicitudes de contratación y gestionar ofe
 
 - No apuntar esta rama al proyecto de producción ni copiar secretos privados al frontend.
 - La clave publishable de Supabase puede estar en el cliente; nunca incluir `service_role`, access tokens privados ni credenciales OAuth.
-- Las migraciones específicas de pruebas están en `supabase/sandbox/migrations/`. Aplicarlas únicamente al proyecto de pruebas correspondiente.
+- Las migraciones específicas de pruebas están en `supabase/sandbox/migrations/`. Aplicarlas únicamente al proyecto de pruebas correspondiente. La migración `20261230100000_add_private_safe_map_and_musician_payout_cap.sql` fue aplicada directamente en TEST y sus permisos fueron verificados.
 - Mantener el proyecto histórico como respaldo; no aplicar allí migraciones de desarrollo.
 - Las reservas y pagos históricos no deben modificarse durante pruebas de nuevas reglas.
 - Los pagos reales no están habilitados.
@@ -37,7 +40,9 @@ GitHub Actions ejecuta `node --check app.js` y `node --check sw.js` en cada push
 1. Crear cuenta de cliente y confirmar correo.
 2. Iniciar sesión, cerrar sesión y recuperar contraseña.
 3. Registrar/iniciar sesión como músico y editar su perfil.
-4. Consultar catálogo, filtros y perfiles.
+4. Consultar mapa de inicio, filtros en Explorar y perfiles; verificar que el mapa no contiene calles ni datos exactos.
+5. Registrar ubicación base de músico desde su perfil y confirmar que solo se publica la referencia desplazada.
+6. En solicitudes v2, verificar que el músico solo ve el máximo de recepción con viáticos incluidos.
 5. Consultar agenda, bloquear horarios y comprobar disponibilidad.
 6. Enviar una solicitud y verificar su distribución.
 7. Responder una oferta como músico y revisar honorarios, comisión y total.
