@@ -192,5 +192,7 @@ GRANT EXECUTE ON FUNCTION public.mimur_limite_recibir_oferta(uuid) TO authentica
 -- Exact event coordinates are retained for server-side matching/chat workflows,
 -- but are not selectable by browser users (including assigned musicians).
 REVOKE SELECT ON TABLE public.event_requests FROM authenticated;
-GRANT SELECT (id,customer_id,event_type,event_date,zone,genre,duration_minutes,budget_mxn,details,status,created_at,customer_name,customer_phone,event_timezone,budget_includes_all_costs)
+GRANT SELECT (id,customer_id,event_type,event_date,zone,genre,duration_minutes,budget_mxn,details,status,created_at,customer_name,event_timezone,budget_includes_all_costs)
 ON TABLE public.event_requests TO authenticated;
+
+REVOKE SELECT (customer_phone, latitude, longitude) ON TABLE public.event_requests FROM authenticated;
