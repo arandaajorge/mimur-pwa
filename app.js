@@ -71,6 +71,11 @@ function instanteLocalMexico(fecha,hora,zona) {
  return candidatos.size===1?new Date([...candidatos][0]):new Date(NaN);
 }
 const entidadesMexico = ["Aguascalientes","Baja California","Baja California Sur","Campeche","Chiapas","Chihuahua","CDMX","Coahuila","Colima","Durango","Edomex","Guanajuato","Guerrero","Hidalgo","Jalisco","Michoacán","Morelos","Nayarit","Nuevo León","Oaxaca","Puebla","Querétaro","Quintana Roo","San Luis Potosí","Sinaloa","Sonora","Tabasco","Tamaulipas","Tlaxcala","Veracruz","Yucatán","Zacatecas"];
+const normalizarBusqueda = value => String(value || '')
+  .normalize('NFD')
+  .replace(/[\u0300-\u036f]/g, '')
+  .trim()
+  .toLowerCase();
 const estadoNormalizado = v => normalizarBusqueda(v).replace(/[^a-z0-9 ]/g,'').trim();
 function entidadDeZona(zona) {
  const partes=String(zona||'').split(',').map(x=>x.trim());
@@ -153,12 +158,6 @@ async function cargarMusicosAprobados(){
  if(perfilAbierto){const m=catalogo.find(x=>x.id===perfilAbierto);if(m)abrirPerfilPublicoMusico(m,false);else cerrarPerfil();}
  else if(location.hash.startsWith('#musico-')){const m=catalogo.find(x=>'#musico-'+encodeURIComponent(x.id)===location.hash);if(m)abrirPerfilPublicoMusico(m);}
 }
-const normalizarBusqueda = value => String(value || '')
-  .normalize('NFD')
-  .replace(/[\u0300-\u036f]/g, '')
-  .trim()
-  .toLowerCase();
-
 const generosPorCategoria = {
   'Solista': ['Acústico', 'Trova', 'Balada', 'Bolero', 'Romántica'],
   'Rock / Pop': ['Rock', 'Pop', 'Rock en español', 'Rock alternativo', 'Indie', 'Metal'],
