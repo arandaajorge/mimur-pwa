@@ -21,15 +21,15 @@ const leerCoordenadas = (latitud,longitud,etiqueta) => {
 };
 document.querySelectorAll('[data-geolocate]').forEach(b=>b.addEventListener('click',()=>{
  const tipo=b.dataset.geolocate,form=b.closest('form');
- if(!navigator.geolocation){alert('Este navegador no ofrece geolocalización. Captura las coordenadas manualmente.');return;}
+ if(!navigator.geolocation){alert('Este navegador no ofrece geolocalización. Puedes continuar sin coordenadas y definir tu zona de servicio.');return;}
  b.disabled=true;b.textContent='Obteniendo ubicación…';
  navigator.geolocation.getCurrentPosition(pos=>{
   const lat=form.elements[tipo==='event'?'eventLatitude':'latitude'];
   const lon=form.elements[tipo==='event'?'eventLongitude':'longitude'];
   if(lat&&lon){lat.value=pos.coords.latitude.toFixed(6);lon.value=pos.coords.longitude.toFixed(6);}
-  b.disabled=false;b.textContent=tipo==='event'?'Usar ubicación del recinto':'Usar mi ubicación';
+  b.disabled=false;b.textContent=tipo==='event'?'Usar ubicación del recinto':'Definir mi ubicación base';
  },err=>{
-  alert(err.code===1?'No se concedió permiso de ubicación. Puedes capturar las coordenadas manualmente.':'No se pudo obtener la ubicación. Intenta de nuevo o captura las coordenadas manualmente.');
+  alert(err.code===1?'No se concedió permiso de ubicación. Puedes continuar sin coordenadas y definir tu zona de servicio.':'No se pudo obtener la ubicación. Intenta de nuevo o continúa sin coordenadas.');
   b.disabled=false;b.textContent=tipo==='event'?'Usar ubicación del recinto':'Usar mi ubicación';
  },{enableHighAccuracy:true,timeout:12000,maximumAge:60000});
 }));
