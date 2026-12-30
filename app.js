@@ -30,7 +30,7 @@ document.querySelectorAll('[data-geolocate]').forEach(b=>b.addEventListener('cli
   b.disabled=false;b.textContent=tipo==='event'?'Usar ubicación del recinto':'Definir mi ubicación base';
  },err=>{
   alert(err.code===1?'No se concedió permiso de ubicación. Puedes continuar sin coordenadas y definir tu zona de servicio.':'No se pudo obtener la ubicación. Intenta de nuevo o continúa sin coordenadas.');
-  b.disabled=false;b.textContent=tipo==='event'?'Usar ubicación del recinto':'Usar mi ubicación';
+  b.disabled=false;b.textContent=tipo==='event'?'Usar ubicación del recinto':'Definir mi ubicación base';
  },{enableHighAccuracy:true,timeout:12000,maximumAge:60000});
 }));
 
