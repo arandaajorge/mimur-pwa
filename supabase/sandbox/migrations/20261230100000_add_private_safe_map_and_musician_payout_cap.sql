@@ -196,3 +196,7 @@ GRANT SELECT (id,customer_id,event_type,event_date,zone,genre,duration_minutes,b
 ON TABLE public.event_requests TO authenticated;
 
 REVOKE SELECT (customer_phone, latitude, longitude) ON TABLE public.event_requests FROM authenticated;
+
+
+-- Preserve musician profile writes; row ownership remains enforced by existing RLS policies.
+GRANT INSERT, UPDATE ON TABLE public.musicians TO authenticated;
