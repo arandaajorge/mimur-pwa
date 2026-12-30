@@ -34,3 +34,39 @@
 .category-card[aria-pressed=true]{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
 
 .account-choices{display:grid;gap:10px;margin:16px 0}.account-choices button{display:grid;gap:4px;text-align:left;padding:14px;background:var(--panel);color:var(--text);border:1px solid #ffffff35}.account-choices button:hover{border-color:var(--accent)}.account-choices small{color:var(--muted);font-weight:400}#accountBack{margin-bottom:14px}
+
+
+/* Separación y tamaño táctil consistente para acciones en móvil. */
+.filtro-horario-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  margin-top: 14px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #28152E99;
+}
+.filtro-horario-panel > label { margin: 0; }
+.filtro-horario-panel > button {
+  width: 100%;
+  min-height: 50px;
+  white-space: normal;
+  line-height: 1.3;
+}
+.filtro-horario-panel > p { margin: 2px 0 0; }
+.acciones-oferta {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  margin-top: 16px;
+}
+.acciones-oferta > button,
+.cotizacion-cliente > button {
+  width: 100%;
+  min-width: 0;
+  min-height: 50px;
+  white-space: normal;
+  line-height: 1.3;
+}
+.cotizacion-cliente > button { margin-top: 12px; }
