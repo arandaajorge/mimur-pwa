@@ -1,5 +1,5 @@
 
-const CACHE = "mimur-pwa-v11";
+const CACHE = "mimur-pwa-v12";
 
 const FILES = [
   "./",
@@ -10,6 +10,9 @@ const FILES = [
   "./assets/icon-192.png",
   "./assets/icon-512.png",
   "./assets/favicon.png",
+  "./assets/marca/mimur-pwa-192.png",
+  "./assets/marca/mimur-pwa-512.png",
+  "./assets/marca/mimur-touch-180.png",
   "./assets/logo-mimur.webp",
   "./assets/marca/mimur.svg",
   "./assets/fondo-mimur.webp",
