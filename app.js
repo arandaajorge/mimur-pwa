@@ -27,6 +27,7 @@ function mostrarEstadoUbicacion(lat,lon,mensaje){
 }
 function abrirMapaUbicacion(lat,lon){
  const panel=$('selectorUbicacionMusico');if(!panel)return;
+ if(!window.L){alert('No se pudo cargar el mapa. Revisa tu conexión e intenta de nuevo.');return;}
  panel.hidden=false;
  if(!mapaSelectorUbicacion){
   mapaSelectorUbicacion=L.map('mapaSelectorUbicacion').setView([19.4326,-99.1332],11);
@@ -59,10 +60,10 @@ document.querySelectorAll('[data-geolocate]').forEach(b=>b.addEventListener('cli
  b.disabled=true;b.textContent='Obteniendo ubicación…';
  navigator.geolocation.getCurrentPosition(pos=>{
   const lat=form.elements[tipo==='event'?'eventLatitude':'latitude'],lon=form.elements[tipo==='event'?'eventLongitude':'longitude'];
-  if(lat&&lon){lat.value=pos.coords.latitude.toFixed(6);lon.value=pos.coords.longitude.toFixed(6);}
+  if(tipo==='event'&&lat&&lon){lat.value=pos.coords.latitude.toFixed(6);lon.value=pos.coords.longitude.toFixed(6);}
   if(tipo==='musician'){
    abrirMapaUbicacion(pos.coords.latitude,pos.coords.longitude);
-   mostrarEstadoUbicacion(lat.value,lon.value,'Tu ubicación actual está marcada. Muévela a un punto público/general y pulsa “Usar este punto”.');
+   mostrarEstadoUbicacion(null,null,'Tu ubicación actual está marcada solo como referencia temporal. Muévela a un punto público/general y pulsa “Usar este punto”.');
   }
   b.disabled=false;b.textContent=tipo==='event'?'Usar ubicación del recinto':'Usar mi ubicación actual';
  },err=>{
