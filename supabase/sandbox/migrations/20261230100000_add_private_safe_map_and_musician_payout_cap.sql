@@ -50,6 +50,7 @@ BEFORE INSERT OR UPDATE OF latitude, longitude
 ON public.musicians
 FOR EACH ROW
 EXECUTE FUNCTION mimur_private.set_musician_public_location();
+REVOKE ALL ON FUNCTION mimur_private.set_musician_public_location() FROM PUBLIC, anon, authenticated;
 
 UPDATE public.musicians
 SET latitude = latitude
@@ -184,5 +185,5 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.mimur_limite_recibir_oferta(uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.mimur_limite_recibir_oferta(uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.mimur_limite_recibir_oferta(uuid) TO authenticated;
