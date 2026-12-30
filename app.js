@@ -19,18 +19,55 @@ const leerCoordenadas = (latitud,longitud,etiqueta) => {
  if(!Number.isFinite(latitude)||latitude < -90||latitude > 90||!Number.isFinite(longitude)||longitude < -180||longitude > 180)throw new Error('Las coordenadas de '+etiqueta+' no son válidas.');
  return {latitude,longitude};
 };
+let mapaSelectorUbicacion=null, marcadorUbicacion=null, puntoUbicacionPendiente=null;
+const campoUbicacion=()=>({lat:$('lead')?.elements.latitude,lon:$('lead')?.elements.longitude});
+function mostrarEstadoUbicacion(lat,lon,mensaje){
+ const estado=$('estadoUbicacionMusico');
+ if(estado)estado.textContent=mensaje||((lat&&lon)?'Punto seleccionado. Se guardará como ubicación base privada; en el mapa público aparecerá desplazado de forma aproximada.':'Todavía no has seleccionado una ubicación base.');
+}
+function abrirMapaUbicacion(lat,lon){
+ const panel=$('selectorUbicacionMusico');if(!panel)return;
+ panel.hidden=false;
+ if(!mapaSelectorUbicacion){
+  mapaSelectorUbicacion=L.map('mapaSelectorUbicacion').setView([19.4326,-99.1332],11);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(mapaSelectorUbicacion);
+  mapaSelectorUbicacion.on('click',e=>colocarMarcadorUbicacion(e.latlng.lat,e.latlng.lng));
+ }
+ const punto=Number.isFinite(Number(lat))&&Number.isFinite(Number(lon))?[Number(lat),Number(lon)]:null;
+ if(punto){mapaSelectorUbicacion.setView(punto,15);colocarMarcadorUbicacion(punto[0],punto[1]);}
+ setTimeout(()=>mapaSelectorUbicacion.invalidateSize(),120);
+}
+function colocarMarcadorUbicacion(lat,lon){
+ puntoUbicacionPendiente={lat:Number(lat),lon:Number(lon)};
+ if(!marcadorUbicacion)marcadorUbicacion=L.marker([lat,lon],{draggable:true}).addTo(mapaSelectorUbicacion);
+ else marcadorUbicacion.setLatLng([lat,lon]);
+ marcadorUbicacion.off('dragend').on('dragend',e=>{const p=e.target.getLatLng();puntoUbicacionPendiente={lat:p.lat,lon:p.lng};});
+ mostrarEstadoUbicacion(lat,lon,'Punto marcado. Pulsa “Usar este punto” para guardarlo en el perfil.');
+}
+$('abrirSelectorUbicacion')?.addEventListener('click',()=>{
+ const {lat,lon}=campoUbicacion();abrirMapaUbicacion(lat?.value,lon?.value);
+});
+$('confirmarUbicacionMusico')?.addEventListener('click',()=>{
+ if(!puntoUbicacionPendiente){alert('Toca el mapa para elegir un punto.');return;}
+ const {lat,lon}=campoUbicacion();lat.value=puntoUbicacionPendiente.lat.toFixed(6);lon.value=puntoUbicacionPendiente.lon.toFixed(6);
+ $('selectorUbicacionMusico').hidden=true;mostrarEstadoUbicacion(lat.value,lon.value,'Ubicación base seleccionada. Recuerda guardar tu perfil para conservarla.');
+});
+$('cancelarUbicacionMusico')?.addEventListener('click',()=>{$('selectorUbicacionMusico').hidden=true;});
 document.querySelectorAll('[data-geolocate]').forEach(b=>b.addEventListener('click',()=>{
  const tipo=b.dataset.geolocate,form=b.closest('form');
- if(!navigator.geolocation){alert('Este navegador no ofrece geolocalización. Puedes continuar sin coordenadas y definir tu zona de servicio.');return;}
+ if(!navigator.geolocation){alert('Este navegador no ofrece geolocalización. Puedes elegir el punto manualmente en el mapa.');return;}
  b.disabled=true;b.textContent='Obteniendo ubicación…';
  navigator.geolocation.getCurrentPosition(pos=>{
-  const lat=form.elements[tipo==='event'?'eventLatitude':'latitude'];
-  const lon=form.elements[tipo==='event'?'eventLongitude':'longitude'];
+  const lat=form.elements[tipo==='event'?'eventLatitude':'latitude'],lon=form.elements[tipo==='event'?'eventLongitude':'longitude'];
   if(lat&&lon){lat.value=pos.coords.latitude.toFixed(6);lon.value=pos.coords.longitude.toFixed(6);}
-  b.disabled=false;b.textContent=tipo==='event'?'Usar ubicación del recinto':'Definir mi ubicación base';
+  if(tipo==='musician'){
+   abrirMapaUbicacion(pos.coords.latitude,pos.coords.longitude);
+   mostrarEstadoUbicacion(lat.value,lon.value,'Tu ubicación actual está marcada. Muévela a un punto público/general y pulsa “Usar este punto”.');
+  }
+  b.disabled=false;b.textContent=tipo==='event'?'Usar ubicación del recinto':'Usar mi ubicación actual';
  },err=>{
-  alert(err.code===1?'No se concedió permiso de ubicación. Puedes continuar sin coordenadas y definir tu zona de servicio.':'No se pudo obtener la ubicación. Intenta de nuevo o continúa sin coordenadas.');
-  b.disabled=false;b.textContent=tipo==='event'?'Usar ubicación del recinto':'Definir mi ubicación base';
+  alert(err.code===1?'No se concedió permiso de ubicación. Puedes elegir el punto manualmente en el mapa.':'No se pudo obtener la ubicación. Intenta de nuevo o elige el punto manualmente en el mapa.');
+  b.disabled=false;b.textContent=tipo==='event'?'Usar ubicación del recinto':'Usar mi ubicación actual';
  },{enableHighAccuracy:true,timeout:12000,maximumAge:60000});
 }));
 
@@ -724,7 +761,7 @@ function instalarEditorTarifasTraslado(){
  etiqueta.append(campo,ayuda);
  f.elements.pricingNotes?.closest('label')?.after(etiqueta);
 }
-async function cargarMiPerfilMusico(){const e=epoch,u=await getUser(),f=$('lead'),msg=$('leadMsg');instalarEditorTarifasTraslado();if(e!==epoch)return;if(!u){actualizarPanelMusico(null,null);return;}const {data:p,error}=await supabaseClient.from('musicians').select('*').eq('user_id',u.id).maybeSingle();if(e!==epoch||u.id!==sesionId)return;if(error||!p){msg.textContent=error?'No se pudo cargar tu perfil.':'Todavía no tienes un perfil de músico.';actualizarPanelMusico(null,u);return;}const campos={name:p.artist_name,phone:p.phone,zone:p.zone,genre:p.genres?.[0],video:p.video_url,eventPrice:p.event_price_mxn??p.minimum_price_mxn,hourlyPrice:p.hourly_price_mxn,pricingNotes:p.pricing_notes,travelPricing:Object.entries(p.travel_pricing||{}).map(([zona,monto])=>zona+': '+monto).join('\\n'),bio:p.bio,experience:p.experience,repertoire:p.repertoire,members:p.members,equipment:p.equipment,services:p.services,photo_urls:p.photo_urls,serviceRadiusKm:p.service_radius_km??20,latitude:p.latitude,longitude:p.longitude};for(const [k,v] of Object.entries(campos))if(f.elements[k])f.elements[k].value=Array.isArray(v)?v.join('\n'):v??'';sincronizarEstadoZona(f,'zone','estadoMusico');f.elements.emergency.checked=p.emergency_opt_in===true;
+async function cargarMiPerfilMusico(){const e=epoch,u=await getUser(),f=$('lead'),msg=$('leadMsg');instalarEditorTarifasTraslado();if(e!==epoch)return;if(!u){actualizarPanelMusico(null,null);return;}const {data:p,error}=await supabaseClient.from('musicians').select('*').eq('user_id',u.id).maybeSingle();if(e!==epoch||u.id!==sesionId)return;if(error||!p){msg.textContent=error?'No se pudo cargar tu perfil.':'Todavía no tienes un perfil de músico.';actualizarPanelMusico(null,u);return;}const campos={name:p.artist_name,phone:p.phone,zone:p.zone,genre:p.genres?.[0],video:p.video_url,eventPrice:p.event_price_mxn??p.minimum_price_mxn,hourlyPrice:p.hourly_price_mxn,pricingNotes:p.pricing_notes,travelPricing:Object.entries(p.travel_pricing||{}).map(([zona,monto])=>zona+': '+monto).join('\\n'),bio:p.bio,experience:p.experience,repertoire:p.repertoire,members:p.members,equipment:p.equipment,services:p.services,photo_urls:p.photo_urls,serviceRadiusKm:p.service_radius_km??20,latitude:p.latitude,longitude:p.longitude};for(const [k,v] of Object.entries(campos))if(f.elements[k])f.elements[k].value=Array.isArray(v)?v.join('\n'):v??'';mostrarEstadoUbicacion(p.latitude,p.longitude,p.latitude&&p.longitude?'Ubicación base guardada. Puedes cambiarla en el mapa.':'Todavía no has seleccionado una ubicación base.');sincronizarEstadoZona(f,'zone','estadoMusico');f.elements.emergency.checked=p.emergency_opt_in===true;
  const lista=$('listaMisFotos');if(lista){lista.replaceChildren();for(const url of p.photo_urls||[]){const c=node('div'),img=node('img');img.src=url;img.alt='Fotografía del músico';img.loading='lazy';img.style.cssText='width:130px;height:130px;object-fit:cover;border-radius:12px';c.style.cssText='display:inline-flex;flex-direction:column;gap:8px;margin:8px';const b=button('Eliminar foto',async()=>{if(!confirm('¿Eliminar esta fotografía?'))return;b.disabled=true;try{const actual=await getUser();if(actual?.id!==u.id||e!==epoch)throw new Error('La sesión cambió.');const {data:actualPerfil,error:err}=await supabaseClient.from('musicians').select('photo_urls').eq('user_id',u.id).single();if(err)throw err;const {error}=await supabaseClient.from('musicians').update({photo_urls:(actualPerfil.photo_urls||[]).filter(x=>x!==url)}).eq('user_id',u.id);if(error)throw error;const parsed=httpsUrl(url),prefix='/storage/v1/object/public/musician-photos/';if(parsed?.origin===new URL(SUPABASE_URL).origin&&parsed.pathname.startsWith(prefix)){const path=decodeURIComponent(parsed.pathname.slice(prefix.length));if(path.startsWith(u.id+'/')){const {error}=await supabaseClient.storage.from('musician-photos').remove([path]);if(error)console.warn('Archivo no eliminado',error);}}await cargarMiPerfilMusico();await cargarMusicosAprobados();}catch(error){alert(error.message);}finally{b.disabled=false;}});c.append(img,b);lista.append(c);}}
  msg.textContent=p.approved?'Tu perfil está aprobado. Puedes editar tus datos.':'Tu perfil está pendiente de aprobación.';actualizarPanelMusico(p,u);
 }
