@@ -400,7 +400,7 @@ function instalarFiltroHorario() {
  const duracion = campoAgenda('number', 'Duración en minutos', '120');
  duracion.campo.min = '1';
  duracion.campo.max = '1440';
- const panel = node('div');
+ const panel = node('div', null, 'filtro-horario-panel');
  const estado = node('p');
  estado.setAttribute('role', 'status');
  let revision = 0;
