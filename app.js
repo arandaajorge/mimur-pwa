@@ -763,8 +763,18 @@ async function cargarDirectorioSuplentes(perfil,forzar=false){
  if(!perfil?.approved||!perfil.id)return;
  if(!forzar&&directorioSuplentesPerfilId===perfil.id&&directorioSuplentesCache.length)return;
  const estado=$('estadoSuplentes');if(estado)estado.textContent='Buscando músicos suplentes aprobados…';
- const {data,error}=await supabaseClient.rpc('mimur_substitute_directory');
+ const [{data,error},{data:tarifaData,error:tarifaError}]=await Promise.all([
+  supabaseClient.rpc('mimur_substitute_directory'),
+  supabaseClient.rpc('mimur_substitute_commission_quote',{p_requester_musician_id:perfil.id})
+ ]);
  if(error){console.error('Directorio de suplentes:',error);if(estado)estado.textContent='No se pudo cargar el directorio. Verifica que la migración de suplencias esté aplicada.';return;}
+ if(tarifaError)console.warn('No se pudo consultar el nivel de comisión de suplencias:',tarifaError);
+ const tarifa=Array.isArray(tarifaData)?tarifaData[0]:tarifaData;
+ const count=Number(tarifa?.completed_this_month)||0;
+ const bps=Number(tarifa?.commission_bps)||1000;
+ window.mimurSubstituteCommissionBps=bps;
+ const avisoComision=$('comisionSuplencias');
+ if(avisoComision)avisoComision.textContent='Llevas '+count+' suplencia(s) pagada(s) este mes. Tu comisión vigente para la siguiente operación es '+(bps/100)+'%'+(count<3?' (promoción en tus primeras tres).':' (tarifa regular desde la cuarta).')+' El IVA y el procesamiento de Mercado Pago se desglosarán en el total antes de pagar.';
  directorioSuplentesPerfilId=perfil.id;directorioSuplentesCache=data||[];renderDirectorioSuplentes(perfil);
 }
 function renderDirectorioSuplentes(perfil){
@@ -789,7 +799,8 @@ function renderDirectorioSuplentes(perfil){
   const card=node('article',null,'musician substitute-card'),body=node('div',null,'body'),heading=node('div',null,'cardheading');
   heading.append(node('h4',m.artist_name));body.append(heading,node('p',(m.genres||[]).join(' · ')+' · '+m.zone,'muted'));
   line(body,m.distance_km==null?'Distancia no disponible':m.distance_km.toFixed(1)+' km aprox.');
-  line(body,'Honorarios: '+money(m.substitute_fee_mxn));line(body,'Viáticos: '+money(m.substitute_travel_fee_mxn||0));
+  const honorarios=Number(m.substitute_fee_mxn)||0,viaticos=Number(m.substitute_travel_fee_mxn)||0,base=honorarios+viaticos,bps=Number(window.mimurSubstituteCommissionBps)||1000,comision=Math.round(base*bps/10000),iva=Math.round(comision*.16),total=base+comision+iva;
+  line(body,'Honorarios: '+money(honorarios));line(body,'Viáticos: '+money(viaticos));line(body,'Comisión MiMuR ('+(bps/100)+'%): '+money(comision));line(body,'IVA de comisión (16%): '+money(iva));line(body,'Total estimado antes de procesamiento Mercado Pago: '+money(total));
   const repertorioCandidato=(m.repertoire||[]).map(textoComparable).filter(Boolean),matches=repertorioPropio.filter(song=>repertorioCandidato.includes(song));
   const pct=repertorioPropio.length?Math.round(matches.length/repertorioPropio.length*100):null,compat=node('div',null,'repertoire-compatibility');
   compat.append(node('strong',pct==null?'Agrega tu repertorio para comparar':'Compatibilidad de repertorio: '+pct+'%'));
