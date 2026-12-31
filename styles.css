@@ -121,3 +121,21 @@
 #listaMisVideos{display:flex;flex-wrap:wrap;gap:10px}
 #listaMisVideos .perfil-video-item{flex:1 1 220px;max-width:280px}
 @media(max-width:600px){.substitute-filters{grid-template-columns:1fr}.substitute-panel{padding:14px}}
+
+/* Controles y navegación del mapa interactivo de descubrimiento. */
+.map-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:0 0 10px}
+.map-zoom-controls{display:flex;gap:7px;align-items:center}
+.map-toolbar button{min-height:42px}
+.map-zoom-controls button{min-width:42px;padding:8px 12px}
+.map-world{position:absolute;inset:0;transform-origin:50% 50%;transition:transform .12s ease;touch-action:none}
+.map-marker{position:absolute}
+.mimur-map{touch-action:pan-y;cursor:grab}
+.mimur-map:active{cursor:grabbing}
+.map-empty{z-index:3;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px}
+.map-empty strong{max-width:440px;font-size:16px;line-height:1.5}
+.map-empty-action{max-width:220px}
+.map-section.map-expanded{position:fixed;inset:0;z-index:80;overflow:auto;margin:0;padding:calc(14px + env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));background:var(--bg)}
+.map-expanded .mimur-map{height:calc(100dvh - 220px);min-height:360px;max-height:none}
+.map-expanded .map-heading{padding-top:8px}
+@media(max-width:600px){.map-toolbar{align-items:stretch}.map-toolbar>button{flex:1}.map-expanded .mimur-map{height:calc(100dvh - 250px);min-height:300px}}
+@media(prefers-reduced-motion:reduce){.map-world{transition:none}}
