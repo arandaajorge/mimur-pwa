@@ -253,8 +253,10 @@ function configurarMapaInteractivo(){
  $('mapZoomIn')?.addEventListener('click',()=>ajustarZoomMapa(.25));
  $('mapZoomOut')?.addEventListener('click',()=>ajustarZoomMapa(-.25));
  $('mapZoomReset')?.addEventListener('click',()=>{mapaZoom=1;mapaPanX=0;mapaPanY=0;transformarMapa();});
- $('mapExpand')?.addEventListener('click',()=>{section?.classList.add('map-expanded');$('mapExpand').hidden=true;$('mapClose').hidden=false;});
- $('mapClose')?.addEventListener('click',()=>{section?.classList.remove('map-expanded');$('mapExpand').hidden=false;$('mapClose').hidden=true;});
+ const cerrarMapaAmpliado=()=>{section?.classList.remove('map-expanded');document.body.classList.remove('map-is-expanded');$('mapExpand').hidden=false;$('mapClose').hidden=true;};
+ $('mapExpand')?.addEventListener('click',()=>{section?.classList.add('map-expanded');document.body.classList.add('map-is-expanded');$('mapExpand').hidden=true;$('mapClose').hidden=false;mapaZoom=1;mapaPanX=0;mapaPanY=0;transformarMapa();});
+ $('mapClose')?.addEventListener('click',cerrarMapaAmpliado);
+ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&section?.classList.contains('map-expanded'))cerrarMapaAmpliado();});
  canvas.addEventListener('pointerdown',e=>{if(e.target.closest('.map-marker'))return;mapaDrag={x:e.clientX,y:e.clientY,panX:mapaPanX,panY:mapaPanY};canvas.setPointerCapture?.(e.pointerId);});
  canvas.addEventListener('pointermove',e=>{if(!mapaDrag)return;mapaPanX=mapaDrag.panX+e.clientX-mapaDrag.x;mapaPanY=mapaDrag.panY+e.clientY-mapaDrag.y;transformarMapa();});
  const soltar=()=>{mapaDrag=null;};canvas.addEventListener('pointerup',soltar);canvas.addEventListener('pointercancel',soltar);
@@ -598,9 +600,11 @@ function calendarioDisponibilidad(musico, campoFecha, selectorZona) {
  let mes = new Date(Date.UTC(anioActual, mesActual - 1, 1));
  let consulta = 0;
  const panel = node('div');
+ panel.className = 'disponibilidad-calendario';
  const aviso = node('p');
  aviso.setAttribute('role', 'status');
  const tabla = node('table');
+ tabla.className = 'disponibilidad-calendario-tabla';
  tabla.style.width = '100%';
  const anterior = button('Mes anterior', () => cambiarMes(-1));
  const siguiente = button('Mes siguiente', () => cambiarMes(1));
