@@ -129,7 +129,7 @@
 .map-zoom-controls button{min-width:42px;padding:8px 12px}
 .map-world{position:absolute;inset:0;transform-origin:50% 50%;transition:transform .12s ease;touch-action:none}
 .map-marker{position:absolute}
-.mimur-map{touch-action:pan-y;cursor:grab}
+.mimur-map{touch-action:none;cursor:grab}
 .mimur-map:active{cursor:grabbing}
 .map-empty{z-index:3;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px}
 .map-empty strong{max-width:440px;font-size:16px;line-height:1.5}
