@@ -198,9 +198,9 @@ const estadosSolicitud={open:'Solicitud enviada',matching:'Buscando músicos',of
 const estadosPago={pending:'Pendiente de pago',processing:'Procesando pago',paid:'Pago recibido',failed:'Pago rechazado',refunded:'Reembolsado',cancelled:'Cancelado'};
 const estadosReserva={pending_confirmation:'Reserva registrada. Pago pendiente.',confirmed:'Reserva confirmada',expired:'Reserva vencida',cancelled:'Reserva cancelada',completed:'Evento finalizado'};
 async function cargarMusicosAprobados(){
- const {data,error}=await supabaseClient.from('musicians_catalog').select('id,artist_name,genres,zone,service_radius_km,minimum_price_mxn,event_price_mxn,hourly_price_mxn,bio,experience,repertoire,members,equipment,services,photo_urls,video_url,emergency_opt_in,availability').eq('approved',true).order('artist_name');
+ const {data,error}=await supabaseClient.from('musicians_catalog').select('id,artist_name,genres,zone,service_radius_km,minimum_price_mxn,event_price_mxn,hourly_price_mxn,bio,experience,repertoire,members,equipment,services,photo_urls,video_url,video_urls,emergency_opt_in,availability').eq('approved',true).order('artist_name');
  catalogError=!!error;if(error)console.error(error);
- catalogo=(data||[]).map(m=>({id:m.id,name:m.artist_name,genre:m.genres?.[0]||'Otro',genres:m.genres||[],zone:m.zone,serviceRadiusKm:m.service_radius_km,price:m.event_price_mxn??m.minimum_price_mxn??m.hourly_price_mxn??null,eventPrice:m.event_price_mxn,hourlyPrice:m.hourly_price_mxn,unit:m.event_price_mxn==null&&m.minimum_price_mxn==null&&m.hourly_price_mxn!=null?'hora':'evento',icon:'🎤',bio:m.bio||'Este músico aún no ha agregado su biografía.',experience:m.experience,repertoire:m.repertoire,members:m.members,equipment:m.equipment,services:m.services,photoUrls:m.photo_urls||[],videoUrl:m.video_url,emergencyOptIn:m.emergency_opt_in,status:m.availability==='available'?'Disponible':m.availability==='emergency_only'?'Emergencias':'Ocupado'}));
+ catalogo=(data||[]).map(m=>({id:m.id,name:m.artist_name,genre:m.genres?.[0]||'Otro',genres:m.genres||[],zone:m.zone,serviceRadiusKm:m.service_radius_km,price:m.event_price_mxn??m.minimum_price_mxn??m.hourly_price_mxn??null,eventPrice:m.event_price_mxn,hourlyPrice:m.hourly_price_mxn,unit:m.event_price_mxn==null&&m.minimum_price_mxn==null&&m.hourly_price_mxn!=null?'hora':'evento',icon:'🎤',bio:m.bio||'Este músico aún no ha agregado su biografía.',experience:m.experience,repertoire:m.repertoire,members:m.members,equipment:m.equipment,services:m.services,photoUrls:m.photo_urls||[],videoUrl:m.video_url,videoUrls:m.video_urls||[],emergencyOptIn:m.emergency_opt_in,status:m.availability==='available'?'Disponible':m.availability==='emergency_only'?'Emergencias':'Ocupado'}));
  catalogo.push(...perfilesDemostracion);
  render();
  void cargarMapaMusicos();
@@ -357,8 +357,7 @@ function abrirPerfilPublicoMusico(m,scroll=true){if(!m||!$('perfilPublicoMusico'
  mostrarConsultaAgenda(m);
  let d=$('perfilPublicoDetalles');if(!d){d=node('div');d.id='perfilPublicoDetalles';$('perfilPublicoBio').after(d);}d.replaceChildren();for(const [t,v] of [['Radio de servicio',m.demo?null:`${Number(m.serviceRadiusKm)||20} km`],['Experiencia',m.experience],['Integrantes',m.members],['Equipo',m.equipment],['Servicios',m.services],['Repertorio',m.repertoire]]){if(v&&v.length){const s=node('div');s.append(node('h4',t),node('p',Array.isArray(v)?v.join(' · '):v));d.append(s);}}
  let g=$('perfilPublicoGaleria');if(!g){g=node('div');g.id='perfilPublicoGaleria';d.after(g);}galeriaFotos(g,m.photoUrls,m.name,m.demo);
- const vc=$('perfilPublicoVideo');vc.hidden=Boolean(m.demo);vc.replaceChildren();const u=httpsUrl(m.videoUrl);let id=null;if(u){if(['youtube.com','www.youtube.com','m.youtube.com'].includes(u.hostname))id=/^\/(shorts|live|embed)\//.test(u.pathname)?u.pathname.split('/')[2]:u.searchParams.get('v');else if(u.hostname==='youtu.be')id=u.pathname.split('/')[1];}
- if(id&&/^[\w-]{11}$/.test(id)){const f=node('iframe');f.src='https://www.youtube-nocookie.com/embed/'+id;f.title='Video de '+m.name;f.loading='lazy';f.allowFullscreen=true;f.allow='accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture';f.style.cssText='width:100%;border:0;border-radius:14px;display:block;margin:auto;aspect-ratio:'+(u.pathname.startsWith('/shorts/')?'9/16;max-width:320px':'16/9');vc.append(f);}else if(u&&/\.(mp4|webm|ogg)$/i.test(u.pathname)){const v=node('video');v.src=u.href;v.controls=true;v.playsInline=true;v.preload='metadata';v.style.width='100%';vc.append(v);}else vc.textContent='Video no disponible en un formato compatible.';
+ const vc=$('perfilPublicoVideo');vc.hidden=Boolean(m.demo);vc.replaceChildren();const urls=(m.videoUrls?.length?m.videoUrls:(m.videoUrl?[m.videoUrl]:[])).slice(0,5);if(!urls.length)vc.textContent='Este músico todavía no ha agregado videos.';for(const raw of urls){const u=httpsUrl(raw);if(!u)continue;let id=null;if(['youtube.com','www.youtube.com','m.youtube.com'].includes(u.hostname))id=/^\/(shorts|live|embed)\//.test(u.pathname)?u.pathname.split('/')[2]:u.searchParams.get('v');else if(u.hostname==='youtu.be')id=u.pathname.split('/')[1];const wrap=node('div',null,'perfil-video-item');if(id&&/^[\w-]{11}$/.test(id)){const frame=node('iframe');frame.src='https://www.youtube-nocookie.com/embed/'+id;frame.title='Video de '+m.name;frame.loading='lazy';frame.allowFullscreen=true;frame.allow='accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture';frame.style.cssText='width:100%;border:0;border-radius:14px;display:block;margin:auto;aspect-ratio:'+(u.pathname.startsWith('/shorts/')?'9/16;max-width:320px':'16/9');wrap.append(frame);}else if(/\.(mp4|webm|mov)$/i.test(u.pathname)){const video=node('video');video.src=u.href;video.controls=true;video.playsInline=true;video.preload='metadata';video.style.cssText='width:100%;max-height:420px;border-radius:14px';wrap.append(video);}else{const link=node('a','Abrir video de '+m.name);link.href=u.href;link.target='_blank';link.rel='noopener noreferrer';wrap.append(link);}vc.append(wrap);}
  for(const id of ['perfilPublicoFavorito','perfilPublicoSolicitar','perfilPublicoResenas'])$(id).hidden=Boolean(m.demo);
  $('perfilPublicoDemo').hidden=!m.demo;
  actualizarBotonFavorito();$('perfilPublicoFavorito').onclick=()=>alternarFavorito(m.id);$('perfilPublicoCompartir').onclick=async()=>{const url=location.origin+location.pathname+'#musico-'+encodeURIComponent(m.id);try{if(navigator.share)await navigator.share({title:m.name,text:'Conoce este artista en MiMuR',url});else if(navigator.clipboard){await navigator.clipboard.writeText(url);alert('Enlace copiado.');}else prompt('Copia el enlace:',url);}catch(e){if(e.name!=='AbortError')alert('No se pudo compartir.');}};$('perfilPublicoSolicitar').onclick=()=>{cerrarPerfil();openRequest(m);};$('perfilPublicoResenas').textContent='Aún no hay reseñas verificadas para este músico.';p.hidden=false;history.replaceState(null,'','#musico-'+encodeURIComponent(m.id));if(scroll)p.scrollIntoView({behavior:'smooth',block:'start'});
@@ -747,8 +746,71 @@ function instalarVinculacionMercadoPago(perfil, usuario) {
  bloque.append(estado, conectar);
 }
 
+let directorioSuplentesCache=[];
+let directorioSuplentesPerfilId=null;
+const textoComparable=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('es-MX').replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim();
+function distanciaKm(a,b){
+ const rad=x=>x*Math.PI/180,lat1=rad(Number(a.latitude)),lat2=rad(Number(b.approximate_latitude)),dLat=lat2-lat1,dLon=rad(Number(b.approximate_longitude)-Number(a.longitude));
+ const h=Math.sin(dLat/2)**2+Math.cos(lat1)*Math.cos(lat2)*Math.sin(dLon/2)**2;
+ return 6371*2*Math.atan2(Math.sqrt(h),Math.sqrt(1-h));
+}
+function renderMisVideos(urls){
+ const cont=$('listaMisVideos');if(!cont)return;cont.replaceChildren();
+ if(!urls?.length){cont.append(node('p','Todavía no has agregado videos.','muted'));return;}
+ urls.slice(0,5).forEach((url,i)=>{const item=node('div',null,'perfil-video-item');const parsed=httpsUrl(url);if(parsed&&/\.(mp4|webm|mov)$/i.test(parsed.pathname)){const v=node('video');v.src=parsed.href;v.controls=true;v.preload='metadata';v.playsInline=true;v.style.cssText='width:100%;max-width:260px;border-radius:12px';item.append(v);}else{const a=node('a','Video '+(i+1)+' · Abrir enlace');a.href=url;a.target='_blank';a.rel='noopener noreferrer';item.append(a);}cont.append(item);});
+}
+async function cargarDirectorioSuplentes(perfil,forzar=false){
+ if(!perfil?.approved||!perfil.id)return;
+ if(!forzar&&directorioSuplentesPerfilId===perfil.id&&directorioSuplentesCache.length)return;
+ const estado=$('estadoSuplentes');if(estado)estado.textContent='Buscando músicos suplentes aprobados…';
+ const {data,error}=await supabaseClient.rpc('mimur_substitute_directory');
+ if(error){console.error('Directorio de suplentes:',error);if(estado)estado.textContent='No se pudo cargar el directorio. Verifica que la migración de suplencias esté aplicada.';return;}
+ directorioSuplentesPerfilId=perfil.id;directorioSuplentesCache=data||[];renderDirectorioSuplentes(perfil);
+}
+function renderDirectorioSuplentes(perfil){
+ const lista=$('listaMusicosSuplentes'),mapa=$('mapaMusicosSuplentes'),estado=$('estadoSuplentes');if(!lista||!mapa)return;
+ const zona=textoComparable($('filtroZonaSuplentes').value),radio=Number($('filtroRadioSuplentes').value)||20;
+ const ownCoords=Number.isFinite(Number(perfil.latitude))&&Number.isFinite(Number(perfil.longitude))&&perfil.latitude!=null&&perfil.longitude!=null;
+ const repertorioPropio=(perfil.repertoire||[]).map(textoComparable).filter(Boolean);
+ const filas=directorioSuplentesCache.map(m=>({...m,distance_km:ownCoords&&m.approximate_latitude!=null&&m.approximate_longitude!=null?distanciaKm(perfil,m):null})).filter(m=>{
+  const zonaCoincide=!zona||textoComparable(m.zone).includes(zona)||zona.includes(textoComparable(m.zone));
+  const distanciaCoincide=m.distance_km==null||m.distance_km<=radio;
+  return zonaCoincide&&distanciaCoincide;
+ }).sort((a,b)=>(a.distance_km??99999)-(b.distance_km??99999));
+ lista.replaceChildren();mapa.replaceChildren();
+ if(!filas.length){estado.textContent='No encontramos suplentes con esos filtros. Prueba ampliar el radio o cambiar la zona.';mapa.append(node('div','Sin músicos suplentes para mostrar con estos filtros.','map-empty'));return;}
+ estado.textContent=filas.length+' músico(s) suplente(s) encontrados. Las coincidencias de repertorio son orientativas.';
+ const points=filas.filter(m=>m.approximate_latitude!=null&&m.approximate_longitude!=null);
+ if(points.length){
+  const minX=Math.min(...points.map(m=>Number(m.approximate_longitude))),maxX=Math.max(...points.map(m=>Number(m.approximate_longitude))),minY=Math.min(...points.map(m=>Number(m.approximate_latitude))),maxY=Math.max(...points.map(m=>Number(m.approximate_latitude))),dx=Math.max(maxX-minX,.025),dy=Math.max(maxY-minY,.025);
+  points.forEach(m=>{const marker=button(String(m.artist_name||'M').trim().slice(0,1).toUpperCase(),()=>{const p=catalogo.find(x=>x.id===m.id);if(p)abrirPerfilPublicoMusico(p);});marker.className='map-marker is-available';marker.style.left=(50+((Number(m.approximate_longitude)-minX)/dx-.5)*76)+'%';marker.style.top=(50+(.5-(Number(m.approximate_latitude)-minY)/dy)*68)+'%';marker.setAttribute('aria-label','Ver suplente '+m.artist_name);mapa.append(marker);});
+ }else mapa.append(node('div','Los perfiles encontrados todavía no tienen ubicación pública aproximada.','map-empty'));
+ for(const m of filas){
+  const card=node('article',null,'musician substitute-card'),body=node('div',null,'body'),heading=node('div',null,'cardheading');
+  heading.append(node('h4',m.artist_name));body.append(heading,node('p',(m.genres||[]).join(' · ')+' · '+m.zone,'muted'));
+  line(body,m.distance_km==null?'Distancia no disponible':m.distance_km.toFixed(1)+' km aprox.');
+  line(body,'Honorarios: '+money(m.substitute_fee_mxn));line(body,'Viáticos: '+money(m.substitute_travel_fee_mxn||0));
+  const repertorioCandidato=(m.repertoire||[]).map(textoComparable).filter(Boolean),matches=repertorioPropio.filter(song=>repertorioCandidato.includes(song));
+  const pct=repertorioPropio.length?Math.round(matches.length/repertorioPropio.length*100):null,compat=node('div',null,'repertoire-compatibility');
+  compat.append(node('strong',pct==null?'Agrega tu repertorio para comparar':'Compatibilidad de repertorio: '+pct+'%'));
+  if(pct!=null){
+   const track=node('div',null,'compatibility-track'),fill=node('span');fill.style.width=pct+'%';track.append(fill);compat.append(track);
+   const songs=node('div',null,'repertoire-match-list');
+   for(const song of repertorioPropio){const original=(perfil.repertoire||[]).find(x=>textoComparable(x)===song)||song;const ok=matches.includes(song);songs.append(node('span',(ok?'✓ ':'× ')+original,ok?'repertoire-match':'repertoire-miss'));}
+   compat.append(songs);
+  }else compat.append(node('small','Registra canciones en tu perfil para obtener una comparación.','muted'));
+  body.append(compat);
+  const p=catalogo.find(x=>x.id===m.id);if(p)body.append(button('Ver perfil',()=>abrirPerfilPublicoMusico(p)));
+  const locked=button('Solicitudes y chat: pago protegido en preparación',()=>{estado.textContent='Las solicitudes y el chat se habilitarán cuando Mercado Pago permita confirmar y respaldar el pago de la suplencia.'});locked.className='secondary';body.append(locked);
+  card.append(body);lista.append(card);
+ }
+}
+$('actualizarSuplentes')?.addEventListener('click',async()=>{const u=await getUser();if(!u)return;const {data:p,error}=await supabaseClient.from('musicians').select('*').eq('user_id',u.id).maybeSingle();if(error||!p){$('estadoSuplentes').textContent='No se pudo validar tu perfil de músico.';return;}await cargarDirectorioSuplentes(p,true);});
+$('filtroZonaSuplentes')?.addEventListener('input',async()=>{const u=await getUser();if(!u)return;const {data:p}=await supabaseClient.from('musicians').select('id,latitude,longitude,repertoire,approved').eq('user_id',u.id).maybeSingle();if(p?.approved)renderDirectorioSuplentes(p);});
+$('filtroRadioSuplentes')?.addEventListener('change',async()=>{const u=await getUser();if(!u)return;const {data:p}=await supabaseClient.from('musicians').select('id,latitude,longitude,repertoire,approved').eq('user_id',u.id).maybeSingle();if(p?.approved)renderDirectorioSuplentes(p);});
 function actualizarPanelMusico(perfil, usuario) {
  instalarVinculacionMercadoPago(perfil, usuario);
+ if (perfil?.approved && usuario) { $('filtroZonaSuplentes').value ||= perfil.zone || ''; void cargarDirectorioSuplentes(perfil); } else { $('listaMusicosSuplentes').replaceChildren(); $('mapaMusicosSuplentes').replaceChildren(node('div','Esta sección se habilita al iniciar sesión con un perfil de músico aprobado.','map-empty')); }
  mostrarAgendaMusico(usuario ? perfil : null);
  const tienePerfil = Boolean(perfil && usuario);
  $('panelMusico').hidden = !tienePerfil;
@@ -772,11 +834,76 @@ function instalarEditorTarifasTraslado(){
  etiqueta.append(campo,ayuda);
  f.elements.pricingNotes?.closest('label')?.after(etiqueta);
 }
-async function cargarMiPerfilMusico(){const e=epoch,u=await getUser(),f=$('lead'),msg=$('leadMsg');instalarEditorTarifasTraslado();if(e!==epoch)return;if(!u){actualizarPanelMusico(null,null);return;}const {data:p,error}=await supabaseClient.from('musicians').select('*').eq('user_id',u.id).maybeSingle();if(e!==epoch||u.id!==sesionId)return;if(error||!p){msg.textContent=error?'No se pudo cargar tu perfil.':'Todavía no tienes un perfil de músico.';actualizarPanelMusico(null,u);return;}const campos={name:p.artist_name,phone:p.phone,zone:p.zone,genre:p.genres?.[0],video:p.video_url,eventPrice:p.event_price_mxn??p.minimum_price_mxn,hourlyPrice:p.hourly_price_mxn,pricingNotes:p.pricing_notes,travelPricing:Object.entries(p.travel_pricing||{}).map(([zona,monto])=>zona+': '+monto).join('\\n'),bio:p.bio,experience:p.experience,repertoire:p.repertoire,members:p.members,equipment:p.equipment,services:p.services,photo_urls:p.photo_urls,serviceRadiusKm:p.service_radius_km??20,latitude:p.latitude,longitude:p.longitude};for(const [k,v] of Object.entries(campos))if(f.elements[k])f.elements[k].value=Array.isArray(v)?v.join('\n'):v??'';mostrarEstadoUbicacion(p.latitude,p.longitude,p.latitude&&p.longitude?'Ubicación base guardada. Puedes cambiarla en el mapa.':'Todavía no has seleccionado una ubicación base.');sincronizarEstadoZona(f,'zone','estadoMusico');f.elements.emergency.checked=p.emergency_opt_in===true;
+async function cargarMiPerfilMusico(){const e=epoch,u=await getUser(),f=$('lead'),msg=$('leadMsg');instalarEditorTarifasTraslado();if(e!==epoch)return;if(!u){actualizarPanelMusico(null,null);return;}const {data:p,error}=await supabaseClient.from('musicians').select('*').eq('user_id',u.id).maybeSingle();if(e!==epoch||u.id!==sesionId)return;if(error||!p){msg.textContent=error?'No se pudo cargar tu perfil.':'Todavía no tienes un perfil de músico.';actualizarPanelMusico(null,u);return;}const campos={name:p.artist_name,phone:p.phone,zone:p.zone,genre:p.genres?.[0],video:p.video_url,eventPrice:p.event_price_mxn??p.minimum_price_mxn,hourlyPrice:p.hourly_price_mxn,pricingNotes:p.pricing_notes,travelPricing:Object.entries(p.travel_pricing||{}).map(([zona,monto])=>zona+': '+monto).join('\\n'),bio:p.bio,experience:p.experience,repertoire:p.repertoire,members:p.members,equipment:p.equipment,services:p.services,photo_urls:p.photo_urls,serviceRadiusKm:p.service_radius_km??20,latitude:p.latitude,longitude:p.longitude};for(const [k,v] of Object.entries(campos))if(f.elements[k])f.elements[k].value=Array.isArray(v)?v.join('\n'):v??'';mostrarEstadoUbicacion(p.latitude,p.longitude,p.latitude&&p.longitude?'Ubicación base guardada. Puedes cambiarla en el mapa.':'Todavía no has seleccionado una ubicación base.');sincronizarEstadoZona(f,'zone','estadoMusico');f.elements.emergency.checked=p.emergency_opt_in===true;f.elements.offersSubstitutions.checked=p.offers_substitutions===true;f.elements.substituteFee.value=p.substitute_fee_mxn??'';f.elements.substituteTravelFee.value=p.substitute_travel_fee_mxn??0;renderMisVideos(p.video_urls?.length?p.video_urls:(p.video_url?[p.video_url]:[]));
  const lista=$('listaMisFotos');if(lista){lista.replaceChildren();for(const url of p.photo_urls||[]){const c=node('div'),img=node('img');img.src=url;img.alt='Fotografía del músico';img.loading='lazy';img.style.cssText='width:130px;height:130px;object-fit:cover;border-radius:12px';c.style.cssText='display:inline-flex;flex-direction:column;gap:8px;margin:8px';const b=button('Eliminar foto',async()=>{if(!confirm('¿Eliminar esta fotografía?'))return;b.disabled=true;try{const actual=await getUser();if(actual?.id!==u.id||e!==epoch)throw new Error('La sesión cambió.');const {data:actualPerfil,error:err}=await supabaseClient.from('musicians').select('photo_urls').eq('user_id',u.id).single();if(err)throw err;const {error}=await supabaseClient.from('musicians').update({photo_urls:(actualPerfil.photo_urls||[]).filter(x=>x!==url)}).eq('user_id',u.id);if(error)throw error;const parsed=httpsUrl(url),prefix='/storage/v1/object/public/musician-photos/';if(parsed?.origin===new URL(SUPABASE_URL).origin&&parsed.pathname.startsWith(prefix)){const path=decodeURIComponent(parsed.pathname.slice(prefix.length));if(path.startsWith(u.id+'/')){const {error}=await supabaseClient.storage.from('musician-photos').remove([path]);if(error)console.warn('Archivo no eliminado',error);}}await cargarMiPerfilMusico();await cargarMusicosAprobados();}catch(error){alert(error.message);}finally{b.disabled=false;}});c.append(img,b);lista.append(c);}}
  msg.textContent=p.approved?'Tu perfil está aprobado. Puedes editar tus datos.':'Tu perfil está pendiente de aprobación.';actualizarPanelMusico(p,u);
 }
-$('lead').onsubmit=async e=>{e.preventDefault();const f=e.currentTarget,b=f.querySelector('[type="submit"]'),msg=$('leadMsg');if(b?.disabled||!f.reportValidity())return;if(b)b.disabled=true;let subidos=[],guardado=false;try{const u=await getUser();if(!u)throw new Error('Inicia sesión en Mi cuenta.');const d=Object.fromEntries(new FormData(f));const lista=v=>String(v||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean);const tarifa=v=>{if(v==null||String(v).trim()==='')return null;const n=Number(v);if(!Number.isInteger(n)||n<10||n>1000000)throw new Error('Las tarifas deben estar entre $10 y $1,000,000 MXN, sin decimales.');return n;};const event=tarifa(d.eventPrice),hour=tarifa(d.hourlyPrice),ubicacion=leerCoordenadas(d.latitude,d.longitude,'tu ubicación');const travelPricing={};for(const linea of String(d.travelPricing||'').split(/\\r?\\n/)){if(!linea.trim())continue;const separador=linea.lastIndexOf(':');if(separador<1)throw new Error('Cada tarifa de traslado debe tener el formato Zona: importe.');const zona=linea.slice(0,separador).trim(),importeTexto=linea.slice(separador+1).trim(),importe=Number(importeTexto);if(!zona||zona.length>80||!/^\\d+$/.test(importeTexto)||!Number.isSafeInteger(importe)||importe<0||importe>1000000)throw new Error('Revisa las tarifas de traslado: usa zonas de hasta 80 caracteres e importes enteros entre $0 y $1,000,000.');const clave=zona.toLocaleLowerCase('es-MX');if(Object.keys(travelPricing).some(x=>x.toLocaleLowerCase('es-MX')===clave))throw new Error('No repitas una zona de traslado.');travelPricing[zona]=importe;}const {data:p,error}=await supabaseClient.from('musicians').select('id,photo_urls').eq('user_id',u.id).maybeSingle();if(error)throw error;const archivos=Array.from(f.elements.photo_files?.files||[]);if(archivos.length>10)throw new Error('Máximo 10 fotografías por vez.');for(const a of archivos)if(!a.type.startsWith('image/')||a.size>10*1024*1024)throw new Error('Solo imágenes de hasta 10 MB.');const fotos=[...(p?.photo_urls||[])];for(const a of archivos){const path=u.id+'/'+crypto.randomUUID()+'-'+a.name.replace(/[^a-zA-Z0-9._-]/g,'_');const {error}=await supabaseClient.storage.from('musician-photos').upload(path,a,{contentType:a.type,upsert:false});if(error)throw error;subidos.push(path);fotos.push(supabaseClient.storage.from('musician-photos').getPublicUrl(path).data.publicUrl);}const perfil={artist_name:d.name.trim(),phone:d.phone.trim(),genres:[d.genre],zone:zonaNacional(d.zone,d.estadoMusico),video_url:d.video.trim(),bio:(d.bio||'').trim(),experience:(d.experience||'').trim(),repertoire:lista(d.repertoire),members:lista(d.members),equipment:(d.equipment||'').trim(),services:lista(d.services),event_price_mxn:event,hourly_price_mxn:hour,minimum_price_mxn:event,service_radius_km:Number(d.serviceRadiusKm),latitude:ubicacion.latitude,longitude:ubicacion.longitude,pricing_notes:(d.pricingNotes||'').trim(),travel_pricing:travelPricing,emergency_opt_in:f.elements.emergency.checked,photo_urls:fotos};msg.textContent='Guardando perfil...';const r=await (p?supabaseClient.from('musicians').update(perfil).eq('user_id',u.id):supabaseClient.from('musicians').insert({...perfil,user_id:u.id})).select('id').single();if(r.error)throw r.error;guardado=true;if(f.elements.photo_files)f.elements.photo_files.value='';await cargarMiPerfilMusico();await cargarMusicosAprobados();msg.textContent=p?'¡Perfil actualizado correctamente!':'¡Perfil registrado! Pendiente de aprobación.';}catch(error){if(!guardado&&subidos.length)await supabaseClient.storage.from('musician-photos').remove(subidos);msg.textContent='Error al guardar: '+error.message;}finally{if(b)b.disabled=false;}};
+$('lead').onsubmit=async e=>{
+ e.preventDefault();
+ const f=e.currentTarget,b=f.querySelector('[type="submit"]'),msg=$('leadMsg');
+ if(b?.disabled||!f.reportValidity())return;
+ if(b)b.disabled=true;
+ let subidos=[],subidosVideos=[],guardado=false;
+ try{
+  const u=await getUser();if(!u)throw new Error('Inicia sesión en Mi cuenta.');
+  const d=Object.fromEntries(new FormData(f));
+  const lista=v=>String(v||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+  const tarifa=(v,min=10)=>{if(v==null||String(v).trim()==='')return null;const n=Number(v);if(!Number.isInteger(n)||n<min||n>1000000)throw new Error('Las tarifas deben ser importes enteros válidos de hasta $1,000,000 MXN.');return n;};
+  const event=tarifa(d.eventPrice),hour=tarifa(d.hourlyPrice),ubicacion=leerCoordenadas(d.latitude,d.longitude,'tu ubicación');
+  const offersSubstitutions=f.elements.offersSubstitutions.checked;
+  const substituteFee=offersSubstitutions?tarifa(d.substituteFee,1):null;
+  const substituteTravelFee=offersSubstitutions?(tarifa(d.substituteTravelFee,0)??0):0;
+  if(offersSubstitutions&&!substituteFee)throw new Error('Indica tus honorarios por suplencia para activar esta opción.');
+  const travelPricing={};
+  for(const linea of String(d.travelPricing||'').split(/\r?\n/)){
+   if(!linea.trim())continue;
+   const separador=linea.lastIndexOf(':');if(separador<1)throw new Error('Cada tarifa de traslado debe tener el formato Zona: importe.');
+   const zona=linea.slice(0,separador).trim(),importeTexto=linea.slice(separador+1).trim(),importe=Number(importeTexto);
+   if(!zona||zona.length>80||!/^\d+$/.test(importeTexto)||!Number.isSafeInteger(importe)||importe<0||importe>1000000)throw new Error('Revisa las tarifas de traslado: usa zonas de hasta 80 caracteres e importes enteros entre $0 y $1,000,000.');
+   const clave=zona.toLocaleLowerCase('es-MX');if(Object.keys(travelPricing).some(x=>x.toLocaleLowerCase('es-MX')===clave))throw new Error('No repitas una zona de traslado.');travelPricing[zona]=importe;
+  }
+  const {data:p,error}=await supabaseClient.from('musicians').select('id,photo_urls,video_urls,video_url').eq('user_id',u.id).maybeSingle();if(error)throw error;
+  const archivos=Array.from(f.elements.photo_files?.files||[]);
+  if(archivos.length>10)throw new Error('Máximo 10 fotografías por vez.');
+  for(const a of archivos)if(!a.type.startsWith('image/')||a.size>10*1024*1024)throw new Error('Solo imágenes de hasta 10 MB.');
+  const fotos=[...(p?.photo_urls||[])];
+  for(const a of archivos){
+   const path=u.id+'/'+crypto.randomUUID()+'-'+a.name.replace(/[^a-zA-Z0-9._-]/g,'_');
+   const {error}=await supabaseClient.storage.from('musician-photos').upload(path,a,{contentType:a.type,upsert:false});if(error)throw error;
+   subidos.push(path);fotos.push(supabaseClient.storage.from('musician-photos').getPublicUrl(path).data.publicUrl);
+  }
+  const videos=[...(p?.video_urls?.length?p.video_urls:(p?.video_url?[p.video_url]:[]))];
+  const enlace=String(d.video||'').trim();if(enlace){const parsed=httpsUrl(enlace);if(!parsed)throw new Error('El enlace del video debe usar HTTPS.');if(!videos.includes(enlace))videos.unshift(enlace);}
+  const archivosVideo=Array.from(f.elements.video_files?.files||[]);
+  for(const a of archivosVideo)if(!['video/mp4','video/webm','video/quicktime'].includes(a.type)||a.size>30*1024*1024)throw new Error('Cada video debe ser MP4, WebM o MOV y pesar máximo 30 MB.');
+  if(videos.length+archivosVideo.length>5)throw new Error('La galería admite hasta 5 videos en total.');
+  for(const a of archivosVideo){
+   const path=u.id+'/'+crypto.randomUUID()+'-'+a.name.replace(/[^a-zA-Z0-9._-]/g,'_');
+   const {error}=await supabaseClient.storage.from('musician-videos').upload(path,a,{contentType:a.type,upsert:false});if(error)throw error;
+   subidosVideos.push(path);videos.push(supabaseClient.storage.from('musician-videos').getPublicUrl(path).data.publicUrl);
+  }
+  const perfil={
+   artist_name:d.name.trim(),phone:d.phone.trim(),genres:[d.genre],zone:zonaNacional(d.zone,d.estadoMusico),
+   video_url:videos[0]||null,video_urls:videos.slice(0,5),
+   bio:(d.bio||'').trim(),experience:(d.experience||'').trim(),repertoire:lista(d.repertoire),members:lista(d.members),
+   equipment:(d.equipment||'').trim(),services:lista(d.services),event_price_mxn:event,hourly_price_mxn:hour,
+   minimum_price_mxn:event,service_radius_km:Number(d.serviceRadiusKm),latitude:ubicacion.latitude,longitude:ubicacion.longitude,
+   pricing_notes:(d.pricingNotes||'').trim(),travel_pricing:travelPricing,emergency_opt_in:f.elements.emergency.checked,
+   photo_urls:fotos,offers_substitutions:offersSubstitutions,substitute_fee_mxn:substituteFee,substitute_travel_fee_mxn:substituteTravelFee
+  };
+  msg.textContent='Guardando perfil...';
+  const r=await (p?supabaseClient.from('musicians').update(perfil).eq('user_id',u.id):supabaseClient.from('musicians').insert({...perfil,user_id:u.id})).select('id').single();
+  if(r.error)throw r.error;guardado=true;
+  if(f.elements.photo_files)f.elements.photo_files.value='';
+  if(f.elements.video_files)f.elements.video_files.value='';
+  await cargarMiPerfilMusico();await cargarMusicosAprobados();
+  msg.textContent=p?'¡Perfil actualizado correctamente!':'¡Perfil registrado! Pendiente de aprobación.';
+ }catch(error){
+  if(!guardado&&subidos.length)await supabaseClient.storage.from('musician-photos').remove(subidos);
+  if(!guardado&&subidosVideos.length)await supabaseClient.storage.from('musician-videos').remove(subidosVideos);
+  msg.textContent='Error al guardar: '+error.message;
+ }finally{if(b)b.disabled=false;}
+};
 function openRequest(m, horario = filtroHorario?.ids.has(m?.id) ? filtroHorario.horario : null) {
  if (!m || m.demo) return;
  $('requestTitle').textContent = 'Solicitar músicos compatibles con ' + m.genre;
