@@ -408,3 +408,9 @@ AS $function$
     AND m.video_url IS NOT NULL AND btrim(m.video_url) <> ''
     AND m.public_latitude IS NOT NULL AND m.public_longitude IS NOT NULL;
 $function$;
+
+
+-- Stop accepting new video file uploads; legacy public video objects remain readable.
+DROP POLICY IF EXISTS "Musicians upload own videos" ON storage.objects;
+DROP POLICY IF EXISTS "Musicians update own videos" ON storage.objects;
+DROP POLICY IF EXISTS "Musicians delete own videos" ON storage.objects;
