@@ -207,32 +207,62 @@ async function cargarMusicosAprobados(){
  if(perfilAbierto){const m=catalogo.find(x=>x.id===perfilAbierto);if(m)abrirPerfilPublicoMusico(m,false);else cerrarPerfil();}
  else if(location.hash.startsWith('#musico-')){const m=catalogo.find(x=>'#musico-'+encodeURIComponent(x.id)===location.hash);if(m)abrirPerfilPublicoMusico(m);}
 }
+let mapaZoom=1,mapaPanX=0,mapaPanY=0,mapaDrag=null;
+function transformarMapa(){
+ const world=$('mapaMusicosCanvas')?.querySelector('.map-world');if(world)world.style.transform=`translate(${mapaPanX}px,${mapaPanY}px) scale(${mapaZoom})`;
+}
+function ajustarZoomMapa(delta){
+ mapaZoom=Math.min(3.2,Math.max(.75,mapaZoom+delta));transformarMapa();
+}
+function configurarMapaInteractivo(){
+ const canvas=$('mapaMusicosCanvas'),section=$('mapaMusicos');if(!canvas||canvas.dataset.interactive==='true')return;
+ canvas.dataset.interactive='true';
+ $('mapZoomIn')?.addEventListener('click',()=>ajustarZoomMapa(.25));
+ $('mapZoomOut')?.addEventListener('click',()=>ajustarZoomMapa(-.25));
+ $('mapZoomReset')?.addEventListener('click',()=>{mapaZoom=1;mapaPanX=0;mapaPanY=0;transformarMapa();});
+ $('mapExpand')?.addEventListener('click',()=>{section?.classList.add('map-expanded');$('mapExpand').hidden=true;$('mapClose').hidden=false;});
+ $('mapClose')?.addEventListener('click',()=>{section?.classList.remove('map-expanded');$('mapExpand').hidden=false;$('mapClose').hidden=true;});
+ canvas.addEventListener('pointerdown',e=>{if(e.target.closest('.map-marker'))return;mapaDrag={x:e.clientX,y:e.clientY,panX:mapaPanX,panY:mapaPanY};canvas.setPointerCapture?.(e.pointerId);});
+ canvas.addEventListener('pointermove',e=>{if(!mapaDrag)return;mapaPanX=mapaDrag.panX+e.clientX-mapaDrag.x;mapaPanY=mapaDrag.panY+e.clientY-mapaDrag.y;transformarMapa();});
+ const soltar=()=>{mapaDrag=null;};canvas.addEventListener('pointerup',soltar);canvas.addEventListener('pointercancel',soltar);
+ canvas.addEventListener('wheel',e=>{e.preventDefault();ajustarZoomMapa(e.deltaY<0?.12:-.12);},{passive:false});
+}
 async function cargarMapaMusicos(){
  const canvas=$('mapaMusicosCanvas');if(!canvas)return;
+ configurarMapaInteractivo();
  canvas.replaceChildren(node('div','Cargando músicos en el mapa…','map-loading'));
  const {data,error}=await supabaseClient.rpc('mimur_musician_map');
- if(error){console.error('Mapa MiMuR:',error);canvas.replaceChildren(node('div','Por ahora no hay posiciones públicas disponibles. Puedes encontrar músicos desde Explorar.','map-empty'));return;}
+ if(error){console.error('Mapa MiMuR:',error);mostrarMapaVacio('No pudimos cargar las posiciones en este momento. Prueba buscar músicos desde Explorar.');return;}
  mapaMusicos=(data||[]).filter(m=>Number.isFinite(Number(m.approximate_latitude))&&Number.isFinite(Number(m.approximate_longitude)));
  renderMapaMusicos();
 }
+function mostrarMapaVacio(mensaje){
+ const canvas=$('mapaMusicosCanvas');if(!canvas)return;
+ const empty=node('div',null,'map-empty'),title=node('strong',mensaje);
+ const link=button('Ir a Explorar',()=>irVista('explorar','buscar'));link.className='btn map-empty-action';
+ empty.append(title,link);canvas.replaceChildren(empty);
+}
 function renderMapaMusicos(){
  const canvas=$('mapaMusicosCanvas');if(!canvas)return;canvas.replaceChildren();
- if(!mapaMusicos.length){canvas.append(node('div','Aún no hay músicos con una zona base configurada para aparecer en el mapa. Puedes encontrarlos en Explorar.','map-empty'));return;}
+ if(!mapaMusicos.length){mostrarMapaVacio('¿No encontraste un músico cerca de ti? Prueba con el buscador de Explorar para ampliar tu búsqueda.');return;}
+ mapaZoom=1;mapaPanX=0;mapaPanY=0;
+ const world=node('div',null,'map-world');canvas.append(world);
  const coords=mapaMusicos.map(m=>({x:Number(m.approximate_longitude),y:Number(m.approximate_latitude)}));
  const minX=Math.min(...coords.map(p=>p.x)),maxX=Math.max(...coords.map(p=>p.x));
  const minY=Math.min(...coords.map(p=>p.y)),maxY=Math.max(...coords.map(p=>p.y));
  const dx=Math.max(maxX-minX,0.025),dy=Math.max(maxY-minY,0.025);
  mapaMusicos.forEach((m,i)=>{
   const profile=catalogo.find(p=>p.id===m.id);if(!profile)return;
-  const x=50+((coords[i].x-minX)/dx-0.5)*76;
-  const y=50+(0.5-(coords[i].y-minY)/dy)*68;
+  const x=mapaMusicos.length===1?50:12+((coords[i].x-minX)/dx)*76;
+  const y=mapaMusicos.length===1?50:12+(1-(coords[i].y-minY)/dy)*76;
   const marker=button('',()=>abrirPerfilPublicoMusico(profile));
   marker.className='map-marker '+(m.availability==='available'?'is-available':m.availability==='emergency_only'?'is-emergency':'is-busy');
   marker.style.left=x+'%';marker.style.top=y+'%';marker.setAttribute('aria-label','Abrir perfil de '+m.artist_name);
   const photo=(m.photo_urls||[]).find(url=>urlFoto(url,false));
   if(photo){const img=node('img');img.src=photo;img.alt='';img.loading='lazy';marker.append(img);}else marker.append(node('span',String(m.artist_name||'M').trim().slice(0,1).toUpperCase(),'map-initial'));
-  marker.append(node('i',null,'map-status'));canvas.append(marker);
+  marker.append(node('i',null,'map-status'));world.append(marker);
  });
+ transformarMapa();
 }
 const generosPorCategoria = {
   'Solista': ['Acústico', 'Trova', 'Balada', 'Bolero', 'Romántica'],
