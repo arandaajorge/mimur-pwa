@@ -754,6 +754,11 @@ function distanciaKm(a,b){
  const h=Math.sin(dLat/2)**2+Math.cos(lat1)*Math.cos(lat2)*Math.sin(dLon/2)**2;
  return 6371*2*Math.atan2(Math.sqrt(h),Math.sqrt(1-h));
 }
+function validarUrlVideoSocial(raw){
+ const u=httpsUrl(String(raw||'').trim());if(!u)return false;
+ const host=u.hostname.toLowerCase();
+ return ['youtube.com','youtu.be','instagram.com','facebook.com','fb.watch','tiktok.com'].some(domain=>host===domain||host.endsWith('.'+domain));
+}
 function renderMisVideos(urls){
  const cont=$('listaMisVideos');if(!cont)return;cont.replaceChildren();
  if(!urls?.length){cont.append(node('p','Todavía no has agregado videos.','muted'));return;}
@@ -845,7 +850,7 @@ function instalarEditorTarifasTraslado(){
  etiqueta.append(campo,ayuda);
  f.elements.pricingNotes?.closest('label')?.after(etiqueta);
 }
-async function cargarMiPerfilMusico(){const e=epoch,u=await getUser(),f=$('lead'),msg=$('leadMsg');instalarEditorTarifasTraslado();if(e!==epoch)return;if(!u){actualizarPanelMusico(null,null);return;}const {data:p,error}=await supabaseClient.from('musicians').select('*').eq('user_id',u.id).maybeSingle();if(e!==epoch||u.id!==sesionId)return;if(error||!p){msg.textContent=error?'No se pudo cargar tu perfil.':'Todavía no tienes un perfil de músico.';actualizarPanelMusico(null,u);return;}const campos={name:p.artist_name,phone:p.phone,zone:p.zone,genre:p.genres?.[0],video:p.video_url,eventPrice:p.event_price_mxn??p.minimum_price_mxn,hourlyPrice:p.hourly_price_mxn,pricingNotes:p.pricing_notes,travelPricing:Object.entries(p.travel_pricing||{}).map(([zona,monto])=>zona+': '+monto).join('\\n'),bio:p.bio,experience:p.experience,repertoire:p.repertoire,members:p.members,equipment:p.equipment,services:p.services,photo_urls:p.photo_urls,serviceRadiusKm:p.service_radius_km??20,latitude:p.latitude,longitude:p.longitude};for(const [k,v] of Object.entries(campos))if(f.elements[k])f.elements[k].value=Array.isArray(v)?v.join('\n'):v??'';mostrarEstadoUbicacion(p.latitude,p.longitude,p.latitude&&p.longitude?'Ubicación base guardada. Puedes cambiarla en el mapa.':'Todavía no has seleccionado una ubicación base.');sincronizarEstadoZona(f,'zone','estadoMusico');f.elements.emergency.checked=p.emergency_opt_in===true;f.elements.offersSubstitutions.checked=p.offers_substitutions===true;f.elements.substituteFee.value=p.substitute_fee_mxn??'';f.elements.substituteTravelFee.value=p.substitute_travel_fee_mxn??0;renderMisVideos(p.video_urls?.length?p.video_urls:(p.video_url?[p.video_url]:[]));
+async function cargarMiPerfilMusico(){const e=epoch,u=await getUser(),f=$('lead'),msg=$('leadMsg');instalarEditorTarifasTraslado();if(e!==epoch)return;if(!u){actualizarPanelMusico(null,null);return;}const {data:p,error}=await supabaseClient.from('musicians').select('*').eq('user_id',u.id).maybeSingle();if(e!==epoch||u.id!==sesionId)return;if(error||!p){msg.textContent=error?'No se pudo cargar tu perfil.':'Todavía no tienes un perfil de músico.';actualizarPanelMusico(null,u);return;}const campos={name:p.artist_name,phone:p.phone,zone:p.zone,genre:p.genres?.[0],video:p.video_url,eventPrice:p.event_price_mxn??p.minimum_price_mxn,hourlyPrice:p.hourly_price_mxn,pricingNotes:p.pricing_notes,travelPricing:Object.entries(p.travel_pricing||{}).map(([zona,monto])=>zona+': '+monto).join('\\n'),bio:p.bio,experience:p.experience,repertoire:p.repertoire,members:p.members,equipment:p.equipment,services:p.services,photo_urls:p.photo_urls,serviceRadiusKm:p.service_radius_km??20,latitude:p.latitude,longitude:p.longitude,video:p.video_url||(p.video_urls||[])[0]||'',videoGalleryUrls:(p.video_urls||[]).filter(url=>url!==(p.video_url||(p.video_urls||[])[0])).join('\n')};for(const [k,v] of Object.entries(campos))if(f.elements[k])f.elements[k].value=Array.isArray(v)?v.join('\n'):v??'';mostrarEstadoUbicacion(p.latitude,p.longitude,p.latitude&&p.longitude?'Ubicación base guardada. Puedes cambiarla en el mapa.':'Todavía no has seleccionado una ubicación base.');sincronizarEstadoZona(f,'zone','estadoMusico');f.elements.emergency.checked=p.emergency_opt_in===true;f.elements.offersSubstitutions.checked=p.offers_substitutions===true;f.elements.substituteFee.value=p.substitute_fee_mxn??'';f.elements.substituteTravelFee.value=p.substitute_travel_fee_mxn??0;renderMisVideos(p.video_urls?.length?p.video_urls:(p.video_url?[p.video_url]:[]));
  const lista=$('listaMisFotos');if(lista){lista.replaceChildren();for(const url of p.photo_urls||[]){const c=node('div'),img=node('img');img.src=url;img.alt='Fotografía del músico';img.loading='lazy';img.style.cssText='width:130px;height:130px;object-fit:cover;border-radius:12px';c.style.cssText='display:inline-flex;flex-direction:column;gap:8px;margin:8px';const b=button('Eliminar foto',async()=>{if(!confirm('¿Eliminar esta fotografía?'))return;b.disabled=true;try{const actual=await getUser();if(actual?.id!==u.id||e!==epoch)throw new Error('La sesión cambió.');const {data:actualPerfil,error:err}=await supabaseClient.from('musicians').select('photo_urls').eq('user_id',u.id).single();if(err)throw err;const {error}=await supabaseClient.from('musicians').update({photo_urls:(actualPerfil.photo_urls||[]).filter(x=>x!==url)}).eq('user_id',u.id);if(error)throw error;const parsed=httpsUrl(url),prefix='/storage/v1/object/public/musician-photos/';if(parsed?.origin===new URL(SUPABASE_URL).origin&&parsed.pathname.startsWith(prefix)){const path=decodeURIComponent(parsed.pathname.slice(prefix.length));if(path.startsWith(u.id+'/')){const {error}=await supabaseClient.storage.from('musician-photos').remove([path]);if(error)console.warn('Archivo no eliminado',error);}}await cargarMiPerfilMusico();await cargarMusicosAprobados();}catch(error){alert(error.message);}finally{b.disabled=false;}});c.append(img,b);lista.append(c);}}
  msg.textContent=p.approved?'Tu perfil está aprobado. Puedes editar tus datos.':'Tu perfil está pendiente de aprobación.';actualizarPanelMusico(p,u);
 }
@@ -854,7 +859,7 @@ $('lead').onsubmit=async e=>{
  const f=e.currentTarget,b=f.querySelector('[type="submit"]'),msg=$('leadMsg');
  if(b?.disabled||!f.reportValidity())return;
  if(b)b.disabled=true;
- let subidos=[],subidosVideos=[],guardado=false;
+ let subidos=[],guardado=false;
  try{
   const u=await getUser();if(!u)throw new Error('Inicia sesión en Mi cuenta.');
   const d=Object.fromEntries(new FormData(f));
@@ -883,19 +888,16 @@ $('lead').onsubmit=async e=>{
    const {error}=await supabaseClient.storage.from('musician-photos').upload(path,a,{contentType:a.type,upsert:false});if(error)throw error;
    subidos.push(path);fotos.push(supabaseClient.storage.from('musician-photos').getPublicUrl(path).data.publicUrl);
   }
-  const videos=[...(p?.video_urls?.length?p.video_urls:(p?.video_url?[p.video_url]:[]))];
-  const enlace=String(d.video||'').trim();if(enlace){const parsed=httpsUrl(enlace);if(!parsed)throw new Error('El enlace del video debe usar HTTPS.');if(!videos.includes(enlace))videos.unshift(enlace);}
-  const archivosVideo=Array.from(f.elements.video_files?.files||[]);
-  for(const a of archivosVideo)if(!['video/mp4','video/webm','video/quicktime'].includes(a.type)||a.size>30*1024*1024)throw new Error('Cada video debe ser MP4, WebM o MOV y pesar máximo 30 MB.');
-  if(videos.length+archivosVideo.length>5)throw new Error('La galería admite hasta 5 videos en total.');
-  for(const a of archivosVideo){
-   const path=u.id+'/'+crypto.randomUUID()+'-'+a.name.replace(/[^a-zA-Z0-9._-]/g,'_');
-   const {error}=await supabaseClient.storage.from('musician-videos').upload(path,a,{contentType:a.type,upsert:false});if(error)throw error;
-   subidosVideos.push(path);videos.push(supabaseClient.storage.from('musician-videos').getPublicUrl(path).data.publicUrl);
-  }
+  const principal=String(d.video||'').trim();
+  if(!principal)throw new Error('El video principal es obligatorio para publicar tu perfil.');
+  if(!validarUrlVideoSocial(principal))throw new Error('El video principal debe ser un enlace HTTPS público de YouTube, Instagram, Facebook o TikTok.');
+  const adicionales=String(d.videoGalleryUrls||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+  if(adicionales.length>4)throw new Error('Puedes agregar hasta cuatro videos adicionales, además del video principal.');
+  for(const enlace of adicionales)if(!validarUrlVideoSocial(enlace))throw new Error('Cada video adicional debe ser un enlace HTTPS válido de YouTube, Instagram, Facebook o TikTok.');
+  const videos=[...new Set([principal,...adicionales])];
   const perfil={
    artist_name:d.name.trim(),phone:d.phone.trim(),genres:[d.genre],zone:zonaNacional(d.zone,d.estadoMusico),
-   video_url:videos[0]||null,video_urls:videos.slice(0,5),
+   video_url:principal,video_urls:videos,
    bio:(d.bio||'').trim(),experience:(d.experience||'').trim(),repertoire:lista(d.repertoire),members:lista(d.members),
    equipment:(d.equipment||'').trim(),services:lista(d.services),event_price_mxn:event,hourly_price_mxn:hour,
    minimum_price_mxn:event,service_radius_km:Number(d.serviceRadiusKm),latitude:ubicacion.latitude,longitude:ubicacion.longitude,
@@ -906,12 +908,10 @@ $('lead').onsubmit=async e=>{
   const r=await (p?supabaseClient.from('musicians').update(perfil).eq('user_id',u.id):supabaseClient.from('musicians').insert({...perfil,user_id:u.id})).select('id').single();
   if(r.error)throw r.error;guardado=true;
   if(f.elements.photo_files)f.elements.photo_files.value='';
-  if(f.elements.video_files)f.elements.video_files.value='';
   await cargarMiPerfilMusico();await cargarMusicosAprobados();
   msg.textContent=p?'¡Perfil actualizado correctamente!':'¡Perfil registrado! Pendiente de aprobación.';
  }catch(error){
   if(!guardado&&subidos.length)await supabaseClient.storage.from('musician-photos').remove(subidos);
-  if(!guardado&&subidosVideos.length)await supabaseClient.storage.from('musician-videos').remove(subidosVideos);
   msg.textContent='Error al guardar: '+error.message;
  }finally{if(b)b.disabled=false;}
 };
