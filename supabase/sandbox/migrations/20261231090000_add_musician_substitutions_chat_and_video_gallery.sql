@@ -299,3 +299,53 @@ END;
 $function$;
 
 CREATE INDEX IF NOT EXISTS musician_substitute_messages_sender_idx ON public.musician_substitute_messages (sender_musician_id);
+
+
+-- Count only payments actually captured in the current Mexico City calendar month.
+DROP INDEX IF EXISTS public.musician_substitute_requests_requester_month_idx;
+CREATE INDEX IF NOT EXISTS musician_substitute_requests_requester_paid_month_idx
+  ON public.musician_substitute_requests (requester_musician_id, paid_at DESC)
+  WHERE paid_at IS NOT NULL;
+
+CREATE OR REPLACE FUNCTION public.mimur_substitute_commission_quote(p_requester_musician_id uuid)
+RETURNS TABLE (completed_this_month integer, commission_bps integer)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = ''
+AS $$
+DECLARE v_count integer;
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM public.musicians m
+    WHERE m.id = p_requester_musician_id
+      AND m.user_id = (SELECT auth.uid())
+      AND m.approved IS TRUE
+  ) THEN
+    RAISE EXCEPTION 'Solo el músico solicitante autenticado puede consultar esta tarifa.';
+  END IF;
+  SELECT count(*)::integer INTO v_count
+  FROM public.musician_substitute_requests r
+  WHERE r.requester_musician_id = p_requester_musician_id
+    AND r.paid_at IS NOT NULL
+    AND r.paid_at >= (
+      date_trunc('month', now() AT TIME ZONE 'America/Mexico_City')
+      AT TIME ZONE 'America/Mexico_City'
+    );
+  RETURN QUERY SELECT v_count, CASE WHEN v_count < 3 THEN 1000 ELSE 1300 END;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.mimur_substitute_commission_quote(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.mimur_substitute_commission_quote(uuid) TO authenticated;
+
+-- Paid conversations remain readable for records after cancellation.
+DROP POLICY IF EXISTS "Messages visible after substitute payment" ON public.musician_substitute_messages;
+CREATE POLICY "Messages visible after substitute payment"
+ON public.musician_substitute_messages FOR SELECT TO authenticated
+USING (
+  EXISTS (
+    SELECT 1 FROM public.musician_substitute_requests r
+    JOIN public.musicians requester ON requester.id = r.requester_musician_id
+    JOIN public.musicians substitute ON substitute.id = r.substitute_musician_id
+    WHERE r.id = request_id
+      AND r.paid_at IS NOT NULL
+      AND (requester.user_id = (SELECT auth.uid()) OR substitute.user_id = (SELECT auth.uid()))
+  )
+);
