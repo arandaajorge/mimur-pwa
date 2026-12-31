@@ -380,3 +380,14 @@ END;
 $$;
 REVOKE ALL ON FUNCTION public.mimur_substitute_commission_quote(uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.mimur_substitute_commission_quote(uuid) TO authenticated;
+
+
+-- The public-facing profile must always have one primary sample video URL.
+-- NOT VALID preserves legacy rows while enforcing the rule on future inserts/updates.
+ALTER TABLE public.musicians
+  DROP CONSTRAINT IF EXISTS musicians_primary_social_video_required,
+  ADD CONSTRAINT musicians_primary_social_video_required
+  CHECK (
+    video_url IS NOT NULL
+    AND video_url ~* '^https://([a-z0-9-]+\\.)*(youtube\\.com|youtu\\.be|instagram\\.com|facebook\\.com|fb\\.watch|tiktok\\.com)(/|$)'
+  ) NOT VALID;
