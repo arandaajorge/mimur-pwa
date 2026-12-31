@@ -192,11 +192,44 @@ const perfilesDemostracion = [
  status: 'Demostración',
  photoUrls: [new URL('assets/' + perfil.foto, location.href).href]
 }));
-let catalogo=[...perfilesDemostracion], favoritos=new Set(), sesionId=null, epoch=0, perfilAbierto=null, catalogError=false, mapaMusicos=[];
+let catalogo=[...perfilesDemostracion], favoritos=new Set(), sesionId=null, epoch=0, perfilAbierto=null, catalogError=false, mapaMusicos=[], ubicacionBusquedaCliente=null;
 const estadosOferta={pending:'Pendiente de respuesta',accepted:'Cotización recibida',declined:'Rechazada',withdrawn:'Retirada',expired:'Cotización vencida'};
 const estadosSolicitud={open:'Solicitud enviada',matching:'Buscando músicos',offers_received:'Cotizaciones disponibles',booked:'Contratación registrada',cancelled:'Solicitud cancelada',completed:'Evento finalizado'};
 const estadosPago={pending:'Pendiente de pago',processing:'Procesando pago',paid:'Pago recibido',failed:'Pago rechazado',refunded:'Reembolsado',cancelled:'Cancelado'};
 const estadosReserva={pending_confirmation:'Reserva registrada. Pago pendiente.',confirmed:'Reserva confirmada',expired:'Reserva vencida',cancelled:'Reserva cancelada',completed:'Evento finalizado'};
+// La ubicación del cliente permanece en memoria y nunca se guarda ni se publica.
+let dialogoUbicacionCliente=null, ubicacionPromptUser=null;
+function prepararAvisoUbicacionCliente(){
+ if(dialogoUbicacionCliente)return;
+ dialogoUbicacionCliente=document.createElement('dialog');
+ dialogoUbicacionCliente.className='location-consent-dialog';
+ dialogoUbicacionCliente.innerHTML=`<div class="location-consent-content"><p class="eyebrow">DESCUBRE CERCA DE TI</p><h2>Encuentra músicos cerca de ti</h2><p>Utilizaremos tu ubicación únicamente para mostrarte músicos que se encuentren cerca de ti y facilitar la búsqueda de talento para tu evento.</p><h3>Tu privacidad es importante</h3><ul><li>Tu ubicación real no será visible para otros usuarios.</li><li>No compartiremos tus coordenadas ni tu domicilio con los músicos.</li><li>La ubicación se utilizará para calcular qué músicos están cerca de ti.</li></ul><p class="muted">Puedes rechazar el permiso y seleccionar manualmente una zona de búsqueda.</p><div class="location-consent-actions"><button type="button" class="btn" id="permitirUbicacionCliente">Permitir ubicación</button><button type="button" class="btn secondary" id="elegirZonaCliente">Elegir zona manualmente</button></div><p class="location-consent-status" role="status" aria-live="polite"></p></div>`;
+ document.body.append(dialogoUbicacionCliente);
+ $('permitirUbicacionCliente').addEventListener('click',obtenerUbicacionCliente);
+ $('elegirZonaCliente').addEventListener('click',()=>{dialogoUbicacionCliente.close();irVista('explorar','zone');});
+ dialogoUbicacionCliente.addEventListener('click',e=>{if(e.target===dialogoUbicacionCliente)dialogoUbicacionCliente.close();});
+}
+function obtenerUbicacionCliente(){
+ const boton=$('permitirUbicacionCliente'),estado=dialogoUbicacionCliente.querySelector('[role="status"]');
+ if(!navigator.geolocation){estado.textContent='Este navegador no permite obtener tu ubicación. Puedes elegir una zona manualmente.';return;}
+ boton.disabled=true;estado.textContent='Obteniendo ubicación…';
+ navigator.geolocation.getCurrentPosition(pos=>{
+  ubicacionBusquedaCliente={latitude:pos.coords.latitude,longitude:pos.coords.longitude};
+  localStorage.setItem('mimur-location-consent-'+sesionId,'granted');
+  dialogoUbicacionCliente.close();renderMapaMusicos();estado.textContent='Ubicación disponible para centrar tu búsqueda.';boton.disabled=false;
+ },err=>{
+  estado.textContent=err.code===1?'No se concedió el permiso. Puedes elegir una zona manualmente.':'No pudimos obtener tu ubicación. Inténtalo de nuevo o elige una zona manualmente.';boton.disabled=false;
+ },{enableHighAccuracy:false,timeout:10000,maximumAge:300000});
+}
+async function solicitarUbicacionAlCliente(userId){
+ if(!userId||ubicacionPromptUser===userId)return;ubicacionPromptUser=userId;
+ try{
+  const {data,error}=await supabaseClient.from('profiles').select('role').eq('id',userId).single();
+  if(error||data?.role!=='customer')return;
+  if(localStorage.getItem('mimur-location-consent-'+userId)==='granted')return;
+  prepararAvisoUbicacionCliente();if(!dialogoUbicacionCliente.open)dialogoUbicacionCliente.showModal();
+ }catch(error){console.warn('No se pudo preparar el permiso de ubicación:',error);}
+}
 async function cargarMusicosAprobados(){
  const {data,error}=await supabaseClient.from('musicians_catalog').select('id,artist_name,genres,zone,service_radius_km,minimum_price_mxn,event_price_mxn,hourly_price_mxn,bio,experience,repertoire,members,equipment,services,photo_urls,video_url,video_urls,emergency_opt_in,availability').eq('approved',true).not('video_url','is',null).neq('video_url','').order('artist_name');
  catalogError=!!error;if(error)console.error(error);
@@ -251,13 +284,19 @@ function renderMapaMusicos(){
  const minX=Math.min(...coords.map(p=>p.x)),maxX=Math.max(...coords.map(p=>p.x));
  const minY=Math.min(...coords.map(p=>p.y)),maxY=Math.max(...coords.map(p=>p.y));
  const dx=Math.max(maxX-minX,0.025),dy=Math.max(maxY-minY,0.025);
+ let posiciones;
+ if(ubicacionBusquedaCliente){
+  const rad=v=>v*Math.PI/180,centro={x:ubicacionBusquedaCliente.longitude,y:ubicacionBusquedaCliente.latitude};
+  const distancias=coords.map(p=>{const dLat=rad(p.y-centro.y),dLon=rad(p.x-centro.x),a=Math.sin(dLat/2)**2+Math.cos(rad(centro.y))*Math.cos(rad(p.y))*Math.sin(dLon/2)**2;return {km:6371*2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a)),angle:Math.atan2(p.x-centro.x,p.y-centro.y)};});
+  const maxKm=Math.max(1,...distancias.map(d=>d.km));
+  const sun=node('div',null,'map-sun');sun.append(node('span','Tú','map-sun-label'));world.append(sun);
+  posiciones=distancias.map(d=>{const radio=18+(d.km/maxKm)*25;return {x:50+Math.sin(d.angle)*radio,y:50-Math.cos(d.angle)*radio};});
+ }else posiciones=coords.map(p=>({x:mapaMusicos.length===1?50:12+((p.x-minX)/dx)*76,y:mapaMusicos.length===1?50:12+(1-(p.y-minY)/dy)*76}));
  mapaMusicos.forEach((m,i)=>{
   const profile=catalogo.find(p=>p.id===m.id);if(!profile)return;
-  const x=mapaMusicos.length===1?50:12+((coords[i].x-minX)/dx)*76;
-  const y=mapaMusicos.length===1?50:12+(1-(coords[i].y-minY)/dy)*76;
   const marker=button('',()=>abrirPerfilPublicoMusico(profile));
   marker.className='map-marker '+(m.availability==='available'?'is-available':m.availability==='emergency_only'?'is-emergency':'is-busy');
-  marker.style.left=x+'%';marker.style.top=y+'%';marker.setAttribute('aria-label','Abrir perfil de '+m.artist_name);
+  marker.style.left=posiciones[i].x+'%';marker.style.top=posiciones[i].y+'%';marker.setAttribute('aria-label','Abrir perfil de '+m.artist_name);
   const photo=(m.photo_urls||[]).find(url=>urlFoto(url,false));
   if(photo){const img=node('img');img.src=photo;img.alt='';img.loading='lazy';marker.append(img);}else marker.append(node('span',String(m.artist_name||'M').trim().slice(0,1).toUpperCase(),'map-initial'));
   marker.append(node('i',null,'map-status'));world.append(marker);
@@ -1181,7 +1220,7 @@ async function responderOfertaMusico(oferta, decision, aceptar, rechazar, solici
 }
 $('verSolicitudesMusico')?.addEventListener('click',()=>{const c=$('contenidoSolicitudesMusico');if(c.hidden)cargarSolicitudesMusico();else c.hidden=true;});
 function actualizarPanelCliente(u){if($('panelCliente'))$('panelCliente').hidden=!u;if($('estadoContratacionesCliente'))$('estadoContratacionesCliente').textContent=u?'Tu cuenta está activa. Consulta tus solicitudes.':'Inicia sesión para consultar tus contrataciones.';}
-function actualizarSesion(session){const u=session?.user||null,id=u?.id||null;mostrarDatosAcceso(session);setTimeout(()=>cargarDatosCuenta(session),0);if(id!==sesionId){sesionId=id;epoch++;favoritos.clear();$('listaContratacionesCliente')?.replaceChildren();$('listaMisFotos')?.replaceChildren();const c=$('contenidoSolicitudesMusico');if(c){c.hidden=true;c.replaceChildren();}$('lead')?.reset();actualizarPanelMusico(null,null);render();}actualizarPanelCliente(u);if($('openAccount'))$('openAccount').textContent=u?'Mi cuenta ✓':'Mi cuenta';if($('signOut'))$('signOut').hidden=!u;$('accountAccess').hidden=!!u;if($('signIn'))$('signIn').hidden=!!u;if($('signUp'))$('signUp').hidden=!!u;if(!u&&$('leadMsg'))$('leadMsg').textContent='Inicia sesión para consultar o editar tu perfil de músico.';if(u){const e=epoch;setTimeout(async()=>{if(e!==epoch)return;await cargarMiPerfilMusico();if(e===epoch)await cargarFavoritos();},0);}}
+function actualizarSesion(session){const u=session?.user||null,id=u?.id||null,cambioUsuario=id!==sesionId;mostrarDatosAcceso(session);setTimeout(()=>cargarDatosCuenta(session),0);if(cambioUsuario){sesionId=id;ubicacionBusquedaCliente=null;ubicacionPromptUser=null;epoch++;favoritos.clear();$('listaContratacionesCliente')?.replaceChildren();$('listaMisFotos')?.replaceChildren();const c=$('contenidoSolicitudesMusico');if(c){c.hidden=true;c.replaceChildren();}$('lead')?.reset();actualizarPanelMusico(null,null);render();}actualizarPanelCliente(u);if(cambioUsuario&&u)setTimeout(()=>solicitarUbicacionAlCliente(id),250);if($('openAccount'))$('openAccount').textContent=u?'Mi cuenta ✓':'Mi cuenta';if($('signOut'))$('signOut').hidden=!u;$('accountAccess').hidden=!!u;if($('signIn'))$('signIn').hidden=!!u;if($('signUp'))$('signUp').hidden=!!u;if(!u&&$('leadMsg'))$('leadMsg').textContent='Inicia sesión para consultar o editar tu perfil de músico.';if(u){const e=epoch;setTimeout(async()=>{if(e!==epoch)return;await cargarMiPerfilMusico();if(e===epoch)await cargarFavoritos();},0);}}
 const authForm=$('authForm'),authMsg=$('authMsg'),account=$('accountDialog');
 const datosCuenta = document.createElement('section');
 datosCuenta.id = 'datosCuenta';
