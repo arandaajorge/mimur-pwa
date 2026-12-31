@@ -228,3 +228,72 @@ DROP POLICY IF EXISTS "Musicians delete own videos" ON storage.objects;
 CREATE POLICY "Musicians delete own videos"
 ON storage.objects FOR DELETE TO authenticated
 USING (bucket_id = 'musician-videos' AND (storage.foldername(name))[1] = (SELECT auth.uid())::text);
+
+
+-- Keep the public catalog synchronized with the musician's multi-video gallery.
+ALTER TABLE public.musicians_catalog
+  ADD COLUMN IF NOT EXISTS video_urls text[] NOT NULL DEFAULT '{}';
+
+UPDATE public.musicians_catalog
+SET video_urls = CASE WHEN video_url IS NULL OR btrim(video_url) = '' THEN '{}'::text[] ELSE ARRAY[video_url] END
+WHERE cardinality(video_urls) = 0;
+
+CREATE OR REPLACE FUNCTION mimur_private.sincronizar_catalogo_musico()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $function$
+DECLARE
+  v_comision_normal_bps integer;
+BEGIN
+  IF TG_TABLE_SCHEMA <> 'public'
+    OR TG_TABLE_NAME <> 'musicians'
+    OR TG_OP NOT IN ('INSERT', 'UPDATE')
+    OR TG_WHEN <> 'AFTER'
+    OR TG_LEVEL <> 'ROW'
+  THEN
+    RAISE EXCEPTION 'Origen de sincronizacion no autorizado';
+  END IF;
+  IF NEW.approved IS DISTINCT FROM true THEN
+    DELETE FROM public.musicians_catalog WHERE id = NEW.id;
+    RETURN NEW;
+  END IF;
+  SELECT commission_normal_bps INTO v_comision_normal_bps
+  FROM mimur_private.mimur_settings WHERE id = 1;
+  IF NOT FOUND OR v_comision_normal_bps IS DISTINCT FROM 1000 THEN
+    RAISE EXCEPTION 'Configuracion de comision normal invalida';
+  END IF;
+  INSERT INTO public.musicians_catalog (
+    id, artist_name, genres, zone, service_radius_km, minimum_price_mxn,
+    video_url, video_urls, bio, availability, emergency_opt_in, approved,
+    experience, repertoire, members, equipment, services, photo_urls,
+    event_price_mxn, hourly_price_mxn
+  )
+  VALUES (
+    NEW.id, NEW.artist_name, NEW.genres, NEW.zone, NEW.service_radius_km,
+    CASE WHEN NEW.minimum_price_mxn >= 10
+      THEN NEW.minimum_price_mxn::bigint + trunc((NEW.minimum_price_mxn::numeric * v_comision_normal_bps / 10000)::numeric)::bigint
+      ELSE NULL END,
+    NEW.video_url, NEW.video_urls, NEW.bio, NEW.availability, NEW.emergency_opt_in,
+    true, NEW.experience, NEW.repertoire, NEW.members, NEW.equipment, NEW.services,
+    NEW.photo_urls,
+    CASE WHEN NEW.event_price_mxn >= 10
+      THEN NEW.event_price_mxn::bigint + trunc((NEW.event_price_mxn::numeric * v_comision_normal_bps / 10000)::numeric)::bigint
+      ELSE NULL END,
+    CASE WHEN NEW.hourly_price_mxn >= 10
+      THEN NEW.hourly_price_mxn::bigint + trunc((NEW.hourly_price_mxn::numeric * v_comision_normal_bps / 10000)::numeric)::bigint
+      ELSE NULL END
+  )
+  ON CONFLICT (id) DO UPDATE SET
+    artist_name = EXCLUDED.artist_name, genres = EXCLUDED.genres, zone = EXCLUDED.zone,
+    service_radius_km = EXCLUDED.service_radius_km, minimum_price_mxn = EXCLUDED.minimum_price_mxn,
+    video_url = EXCLUDED.video_url, video_urls = EXCLUDED.video_urls, bio = EXCLUDED.bio,
+    availability = EXCLUDED.availability, emergency_opt_in = EXCLUDED.emergency_opt_in,
+    approved = EXCLUDED.approved, experience = EXCLUDED.experience, repertoire = EXCLUDED.repertoire,
+    members = EXCLUDED.members, equipment = EXCLUDED.equipment, services = EXCLUDED.services,
+    photo_urls = EXCLUDED.photo_urls, event_price_mxn = EXCLUDED.event_price_mxn,
+    hourly_price_mxn = EXCLUDED.hourly_price_mxn;
+  RETURN NEW;
+END;
+$function$;
