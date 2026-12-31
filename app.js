@@ -770,7 +770,7 @@ async function cargarDirectorioSuplentes(perfil,forzar=false){
  if(error){console.error('Directorio de suplentes:',error);if(estado)estado.textContent='No se pudo cargar el directorio. Verifica que la migración de suplencias esté aplicada.';return;}
  if(tarifaError)console.warn('No se pudo consultar el nivel de comisión de suplencias:',tarifaError);
  const tarifa=Array.isArray(tarifaData)?tarifaData[0]:tarifaData;
- const count=Number(tarifa?.completed_this_month)||0;
+ const count=Number(tarifa?.paid_this_month)||0;
  const bps=Number(tarifa?.commission_bps)||1000;
  window.mimurSubstituteCommissionBps=bps;
  const avisoComision=$('comisionSuplencias');
