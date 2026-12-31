@@ -349,3 +349,34 @@ USING (
       AND (requester.user_id = (SELECT auth.uid()) OR substitute.user_id = (SELECT auth.uid()))
   )
 );
+
+
+-- Expose an accurate name for the monthly paid-operation count.
+DROP FUNCTION IF EXISTS public.mimur_substitute_commission_quote(uuid);
+CREATE FUNCTION public.mimur_substitute_commission_quote(p_requester_musician_id uuid)
+RETURNS TABLE (paid_this_month integer, commission_bps integer)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = ''
+AS $$
+DECLARE v_count integer;
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM public.musicians m
+    WHERE m.id = p_requester_musician_id
+      AND m.user_id = (SELECT auth.uid())
+      AND m.approved IS TRUE
+  ) THEN
+    RAISE EXCEPTION 'Solo el músico solicitante autenticado puede consultar esta tarifa.';
+  END IF;
+  SELECT count(*)::integer INTO v_count
+  FROM public.musician_substitute_requests r
+  WHERE r.requester_musician_id = p_requester_musician_id
+    AND r.paid_at IS NOT NULL
+    AND r.paid_at >= (
+      date_trunc('month', now() AT TIME ZONE 'America/Mexico_City')
+      AT TIME ZONE 'America/Mexico_City'
+    );
+  RETURN QUERY SELECT v_count, CASE WHEN v_count < 3 THEN 1000 ELSE 1300 END;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.mimur_substitute_commission_quote(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.mimur_substitute_commission_quote(uuid) TO authenticated;
