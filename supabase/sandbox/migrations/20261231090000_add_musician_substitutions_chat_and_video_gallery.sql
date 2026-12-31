@@ -389,5 +389,22 @@ ALTER TABLE public.musicians
   ADD CONSTRAINT musicians_primary_social_video_required
   CHECK (
     video_url IS NOT NULL
-    AND video_url ~* '^https://([a-z0-9-]+\\.)*(youtube\\.com|youtu\\.be|instagram\\.com|facebook\\.com|fb\\.watch|tiktok\\.com)(/|$)'
+    AND video_url ~* '^https://([a-z0-9-]+[.])*(youtube[.]com|youtu[.]be|instagram[.]com|facebook[.]com|fb[.]watch|tiktok[.]com)(/|$)'
   ) NOT VALID;
+
+
+-- Musicians without a primary sample video are not eligible for the public map.
+CREATE OR REPLACE FUNCTION public.mimur_musician_map()
+RETURNS TABLE(
+  id uuid, artist_name text, genres text[], zone text, photo_urls text[],
+  availability text, approximate_latitude double precision, approximate_longitude double precision
+)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO ''
+AS $function$
+  SELECT m.id, m.artist_name, m.genres, m.zone, m.photo_urls,
+         m.availability::text, m.public_latitude, m.public_longitude
+  FROM public.musicians AS m
+  WHERE m.approved IS TRUE
+    AND m.video_url IS NOT NULL AND btrim(m.video_url) <> ''
+    AND m.public_latitude IS NOT NULL AND m.public_longitude IS NOT NULL;
+$function$;
