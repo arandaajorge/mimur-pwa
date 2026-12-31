@@ -297,3 +297,5 @@ BEGIN
   RETURN NEW;
 END;
 $function$;
+
+CREATE INDEX IF NOT EXISTS musician_substitute_messages_sender_idx ON public.musician_substitute_messages (sender_musician_id);
