@@ -95,3 +95,29 @@
 
 /* Selector privado de ubicación base del músico. */
 .location-picker{margin:12px 0;padding:12px;border:1px solid var(--line);border-radius:14px;background:#1b101f}.location-picker #mapaSelectorUbicacion{height:320px;min-height:280px;border-radius:10px;overflow:hidden;z-index:1}.location-picker .leaflet-container{font:14px system-ui,sans-serif}.location-picker .leaflet-control-attribution{font-size:10px}.location-fields #estadoUbicacionMusico{margin:8px 0;color:var(--accent)}
+
+
+/* Músicos suplentes: herramientas exclusivas del panel de músico. */
+.substitute-panel{margin-top:24px;padding:18px;border:1px solid var(--line);border-radius:18px;background:#21132199}
+.substitute-panel-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.substitute-panel-heading>div{flex:1;min-width:220px}
+.substitute-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:16px 0}
+.substitute-filters label{margin:0}
+.substitute-map{min-height:280px;margin-bottom:10px;background:radial-gradient(ellipse at 50% 50%,#28232b,#0a0a0e 75%)}
+.substitute-card .body{padding:16px}
+.substitute-card .cardheading{margin-bottom:8px}
+.repertoire-compatibility{margin:12px 0;padding:12px;border:1px solid var(--line);border-radius:12px;background:#1d1420}
+.compatibility-track{height:8px;margin:9px 0;background:#ffffff18;border-radius:20px;overflow:hidden}
+.compatibility-track span{display:block;height:100%;background:#21b66f;border-radius:20px}
+.repertoire-match-list{display:flex;flex-wrap:wrap;gap:6px}
+.repertoire-match,.repertoire-miss{display:inline-flex;padding:5px 8px;border-radius:9px;font-size:12px}
+.repertoire-match{color:#9df0bf;background:#123d2a}
+.repertoire-miss{color:#ffb1a8;background:#4a2027}
+.substitute-chat-notice{margin-top:18px;padding:14px;border:1px solid var(--line);border-radius:12px;background:#28152E}
+.substitute-chat-notice p{margin:6px 0 0}
+.substitute-profile-fields{margin:18px 0;padding:16px;border:1px solid var(--line);border-radius:14px}
+.substitute-profile-fields legend{padding:0 8px;color:var(--accent);font-weight:800}
+.perfil-video-item{margin:0 0 14px;padding:10px;border:1px solid #ffffff20;border-radius:14px;background:#28152E}
+#listaMisVideos{display:flex;flex-wrap:wrap;gap:10px}
+#listaMisVideos .perfil-video-item{flex:1 1 220px;max-width:280px}
+@media(max-width:600px){.substitute-filters{grid-template-columns:1fr}.substitute-panel{padding:14px}}
