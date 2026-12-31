@@ -146,3 +146,5 @@
 .location-consent-actions{display:grid;gap:10px;margin-top:20px}.location-consent-status{min-height:1.3em;font-size:.9rem}
 .map-sun{position:absolute;left:50%;top:50%;width:68px;height:68px;transform:translate(-50%,-50%);border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle,#ffd18a 0%,#ff9861 45%,#e85c54 75%);box-shadow:0 0 18px rgba(255,120,97,.8),0 0 48px rgba(255,120,97,.32);z-index:2}
 .map-sun-label{position:absolute;top:72px;color:#fff;font-size:12px;font-weight:700;text-shadow:0 1px 5px #000}.map-sun:after{content:"";position:absolute;inset:-22px;border:1px solid rgba(255,120,97,.22);border-radius:50%;pointer-events:none}
+
+.substitute-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}.substitute-filters label{display:flex;flex-direction:column;gap:6px}
