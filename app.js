@@ -206,7 +206,7 @@ function prepararAvisoUbicacionCliente(){
  dialogoUbicacionCliente.innerHTML=`<div class="location-consent-content"><p class="eyebrow">DESCUBRE CERCA DE TI</p><h2>Encuentra músicos cerca de ti</h2><p>Utilizaremos tu ubicación únicamente para mostrarte músicos que se encuentren cerca de ti y facilitar la búsqueda de talento para tu evento.</p><h3>Tu privacidad es importante</h3><ul><li>Tu ubicación real no será visible para otros usuarios.</li><li>No compartiremos tus coordenadas ni tu domicilio con los músicos.</li><li>La ubicación se utilizará para calcular qué músicos están cerca de ti.</li></ul><p class="muted">Puedes rechazar el permiso y seleccionar manualmente una zona de búsqueda.</p><div class="location-consent-actions"><button type="button" class="btn" id="permitirUbicacionCliente">Permitir ubicación</button><button type="button" class="btn secondary" id="elegirZonaCliente">Elegir zona manualmente</button></div><p class="location-consent-status" role="status" aria-live="polite"></p></div>`;
  document.body.append(dialogoUbicacionCliente);
  $('permitirUbicacionCliente').addEventListener('click',obtenerUbicacionCliente);
- $('elegirZonaCliente').addEventListener('click',()=>{dialogoUbicacionCliente.close();irVista('explorar','zone');});
+ $('elegirZonaCliente').addEventListener('click',()=>{localStorage.setItem('mimur-location-consent-'+sesionId,'manual');dialogoUbicacionCliente.close();irVista('explorar','zone');});
  dialogoUbicacionCliente.addEventListener('click',e=>{if(e.target===dialogoUbicacionCliente)dialogoUbicacionCliente.close();});
 }
 function obtenerUbicacionCliente(){
