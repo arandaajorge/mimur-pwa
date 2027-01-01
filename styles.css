@@ -201,3 +201,10 @@ body.map-is-expanded .bottom-nav{display:none}
  .disponibilidad-calendario-tabla th,.disponibilidad-calendario-tabla td{padding:2px 0}
  .disponibilidad-calendario-tabla td button{min-height:32px;border-radius:7px}
 }
+
+/* Hueso tiene una vista propia y solo aparece en la navegación de perfiles de músico. */
+.vista-hueso #panelMusico > div:first-child{display:none!important}
+.vista-hueso #panelMusico .panel-musico-content{display:block!important}
+.vista-hueso #panelMusico .panel-musico-content > :not(#musicianSubstitutes){display:none!important}
+.vista-hueso #musicianSubstitutes{margin:0;padding:0;border:0;background:transparent;box-shadow:none}
+@media(max-width:600px){.bottom-nav button{font-size:10px;padding-left:1px;padding-right:1px}.bottom-nav svg{width:21px;height:21px}}
