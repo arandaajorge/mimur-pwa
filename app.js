@@ -498,9 +498,20 @@ function mostrarAgendaMusico(perfil) {
   }
   guardar.disabled = true;
   try {
-   const { error } = await tabla().insert({musician_id: perfil.id, starts_at: desde.toISOString(), ends_at: hasta.toISOString()});
-   estado.textContent = error ? error.message : 'Horario bloqueado.';
-   if (!error) await cargar();
+   const {data:ocupados,error:disponibilidadError} = await supabaseClient.rpc('musician_busy_hours',{
+    p_musician_id:perfil.id,p_from:desde.toISOString(),p_to:hasta.toISOString()
+   });
+   if(disponibilidadError)throw disponibilidadError;
+   if(ocupados?.length){
+    estado.textContent='Ese horario coincide con un bloqueo o una contratación existente. Elige otro intervalo.';
+    return;
+   }
+   const {error} = await tabla().insert({musician_id: perfil.id, starts_at: desde.toISOString(), ends_at: hasta.toISOString()});
+   if(error)throw error;
+   estado.textContent='Horario bloqueado.';
+   await cargar();
+  } catch(error) {
+   estado.textContent='No se pudo bloquear el horario: '+(error?.message||'intenta de nuevo.');
   } finally { guardar.disabled = false; }
  });
  zona.addEventListener('change', cargar);
