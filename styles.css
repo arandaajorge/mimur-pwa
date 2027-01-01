@@ -218,3 +218,19 @@ body.map-is-expanded .bottom-nav{display:none}
 .bottom-nav #navHueso .nav-hueso-label strong{font-size:11px;font-weight:850;letter-spacing:.01em}
 .bottom-nav #navHueso .nav-hueso-label small{font-size:8px;font-weight:650;color:#ffc2ad;letter-spacing:-.02em}
 @media(max-width:600px){.bottom-nav #navHueso{min-width:72px;padding:4px 5px}.bottom-nav #navHueso .nav-hueso-label strong{font-size:10px}.bottom-nav #navHueso .nav-hueso-label small{font-size:7px}}
+
+
+/* MiMuR administrator review queue */
+.admin-review-panel{max-width:1120px;margin-inline:auto}
+.admin-review-toolbar{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;margin:1rem 0}
+.admin-review-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:1rem}
+.admin-review-card{background:var(--panel,#35203C);border:1px solid rgba(255,120,97,.28);border-radius:16px;padding:1rem;min-width:0;overflow-wrap:anywhere}
+.admin-review-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:.75rem}
+.admin-review-heading h3{margin:0;font-size:1.1rem}
+.admin-review-status{display:inline-flex;align-items:center;border-radius:999px;padding:.25rem .65rem;background:rgba(255,120,97,.14);color:#ff9b87;font-size:.78rem;font-weight:700;white-space:nowrap}
+.admin-review-card p{margin:.55rem 0;color:var(--text,#f5edf5);font-size:.92rem}
+.admin-review-media,.admin-review-actions{display:flex;flex-wrap:wrap;gap:.55rem;margin-top:.9rem}
+.admin-review-media a{color:#ff9b87;text-decoration:underline;font-size:.9rem}
+.admin-review-note{border-left:3px solid #ff7861;padding-left:.7rem}
+.admin-review-actions button{flex:1 1 130px}
+@media(max-width:560px){.admin-review-toolbar{align-items:stretch}.admin-review-toolbar button{width:100%}.admin-review-actions{flex-direction:column}.admin-review-actions button{width:100%}}
