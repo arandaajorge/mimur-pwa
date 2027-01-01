@@ -208,3 +208,13 @@ body.map-is-expanded .bottom-nav{display:none}
 .vista-hueso #panelMusico .panel-musico-content > :not(#musicianSubstitutes){display:none!important}
 .vista-hueso #musicianSubstitutes{margin:0;padding:0;border:0;background:transparent;box-shadow:none}
 @media(max-width:600px){.bottom-nav button{font-size:10px;padding-left:1px;padding-right:1px}.bottom-nav svg{width:21px;height:21px}}
+
+
+/* Acceso destacado a El Hueso para perfiles de músico. */
+.bottom-nav #navHueso{position:relative;min-width:76px;padding:5px 7px 4px;gap:3px;color:#fff1e9;background:linear-gradient(160deg,rgba(255,120,97,.24),rgba(111,54,78,.42));border:1px solid rgba(255,145,119,.58);border-radius:13px;box-shadow:0 0 0 1px rgba(255,120,97,.08),0 3px 14px rgba(255,92,78,.16)}
+.bottom-nav #navHueso[hidden]{display:none!important}
+.bottom-nav #navHueso svg{flex:0 0 21px;color:#ff9a7e}
+.bottom-nav #navHueso .nav-hueso-label{display:flex;flex-direction:column;align-items:center;gap:1px;line-height:1.05;white-space:nowrap}
+.bottom-nav #navHueso .nav-hueso-label strong{font-size:11px;font-weight:850;letter-spacing:.01em}
+.bottom-nav #navHueso .nav-hueso-label small{font-size:8px;font-weight:650;color:#ffc2ad;letter-spacing:-.02em}
+@media(max-width:600px){.bottom-nav #navHueso{min-width:72px;padding:4px 5px}.bottom-nav #navHueso .nav-hueso-label strong{font-size:10px}.bottom-nav #navHueso .nav-hueso-label small{font-size:7px}}
