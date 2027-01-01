@@ -902,9 +902,10 @@ for(const id of ['filtroInstrumentoSuplentes','filtroRepertorioSuplentes'])$(id)
 $('filtroRadioSuplentes')?.addEventListener('change',async()=>{const u=await getUser();if(!u)return;const {data:p}=await supabaseClient.from('musicians').select('id,latitude,longitude,repertoire,approved').eq('user_id',u.id).maybeSingle();if(p?.approved)renderDirectorioSuplentes(p);});
 function actualizarPanelMusico(perfil, usuario) {
  instalarVinculacionMercadoPago(perfil, usuario);
- if (perfil?.approved && usuario) { $('filtroZonaSuplentes').value ||= perfil.zone || ''; void cargarDirectorioSuplentes(perfil); } else { $('listaMusicosSuplentes').replaceChildren(); $('mapaMusicosSuplentes').replaceChildren(node('div','Esta sección se habilita al iniciar sesión con un perfil de músico aprobado.','map-empty')); }
- mostrarAgendaMusico(usuario ? perfil : null);
  const tienePerfil = Boolean(perfil && usuario);
+ if ($('navHueso')) $('navHueso').hidden = !tienePerfil;
+ if (perfil?.approved && usuario) { $('filtroZonaSuplentes').value ||= perfil.zone || ''; void cargarDirectorioSuplentes(perfil); } else { $('listaMusicosSuplentes').replaceChildren(); $('mapaMusicosSuplentes').replaceChildren(node('div',tienePerfil?'Tu perfil de músico todavía está pendiente de aprobación. Hueso se habilitará cuando sea aprobado.':'Inicia sesión con un perfil de músico para acceder a Hueso.','map-empty')); $('estadoSuplentes').textContent=tienePerfil?'Tu perfil debe ser aprobado para buscar músicos suplentes.':'Hueso está disponible únicamente para cuentas con perfil de músico.'; }
+ mostrarAgendaMusico(usuario ? perfil : null);
  $('panelMusico').hidden = !tienePerfil;
  $('accountArtistAction').textContent = tienePerfil ? 'Ver o editar mi perfil artístico' : 'Crear perfil artístico';
  if (tienePerfil) {
@@ -1485,12 +1486,13 @@ for(const id of ['q','genre','zone'])$(id)?.addEventListener(id==='q'?'input':'c
 let installEvent;window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvent=e;if($('install'))$('install').hidden=false;});if($('install'))$('install').onclick=async()=>{if(!installEvent){alert('Usa el menú del navegador y selecciona Instalar aplicación o Añadir a pantalla de inicio.');return;}installEvent.prompt();await installEvent.userChoice;installEvent=null;$('install').hidden=true;};
 if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))window.addEventListener('load',async()=>{try{const r=await navigator.serviceWorker.register('./sw.js');await r.update();document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')r.update().catch(console.warn);});}catch(error){console.warn(error);}});
 function aplicarVista(){
- const visibles={inicio:['inicio','mapaMusicos','invitacionMusico'],explorar:['buscar','categorias','resultados'],favoritos:['resultados'],solicitudes:['panelCliente','panelMusico'],cuenta:['panelMusico','registro'],perfil:['perfilPublicoMusico']}[vista]||[];
+ const visibles={inicio:['inicio','mapaMusicos','invitacionMusico'],explorar:['buscar','categorias','resultados'],favoritos:['resultados'],solicitudes:['panelCliente','panelMusico'],cuenta:['panelMusico','registro'],hueso:['panelMusico'],perfil:['perfilPublicoMusico']}[vista]||[];
+ document.body.classList.toggle('vista-hueso',vista==='hueso');
  document.querySelectorAll('main > section').forEach(el=>{if(visibles.includes(el.id))el.style.removeProperty('display');else el.style.display='none';});
  $('tituloResultados').textContent=vista==='favoritos'?'Mis favoritos':'Músicos para tu evento';
  document.querySelectorAll('.bottom-nav button').forEach(b=>{if(b.dataset.view===(vista==='perfil'?retornoPerfil:vista))b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
 }
-function irVista(v, destino){if(['favoritos','solicitudes','cuenta'].includes(v)&&!sesionId){abrirMiCuenta(v);return;}if(perfilAbierto)cerrarPerfil();vista=v;aplicarVista();render();if(destino)$(destino).scrollIntoView({block:'start'});else window.scrollTo(0,0);if(v==='solicitudes'){cargarContratacionesCliente();if(!$('panelMusico').hidden)cargarSolicitudesMusico();} }
+function irVista(v, destino){if(['favoritos','solicitudes','cuenta','hueso'].includes(v)&&!sesionId){abrirMiCuenta(v);return;}if(v==='hueso'&&$('navHueso')?.hidden)return;if(perfilAbierto)cerrarPerfil();vista=v;aplicarVista();render();if(destino)$(destino).scrollIntoView({block:'start'});else window.scrollTo(0,0);if(v==='solicitudes'){cargarContratacionesCliente();if(!$('panelMusico').hidden)cargarSolicitudesMusico();} }
 document.querySelectorAll('.bottom-nav button').forEach(b=>b.onclick=()=>irVista(b.dataset.view));
 document.querySelectorAll('a[href="#inicio"]').forEach(b=>b.onclick=e=>{e.preventDefault();irVista('inicio');});
 document.querySelectorAll('a[href="#registro"]').forEach(b => {
