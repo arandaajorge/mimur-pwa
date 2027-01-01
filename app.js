@@ -903,7 +903,7 @@ $('filtroRadioSuplentes')?.addEventListener('change',async()=>{const u=await get
 function actualizarPanelMusico(perfil, usuario) {
  instalarVinculacionMercadoPago(perfil, usuario);
  const tienePerfil = Boolean(perfil && usuario);
- if ($('navHueso')) $('navHueso').hidden = !tienePerfil;
+ if ($('navHueso')) $('navHueso').hidden = !(perfil?.approved && usuario);
  if (perfil?.approved && usuario) { $('filtroZonaSuplentes').value ||= perfil.zone || ''; void cargarDirectorioSuplentes(perfil); } else { $('listaMusicosSuplentes').replaceChildren(); $('mapaMusicosSuplentes').replaceChildren(node('div',tienePerfil?'Tu perfil de músico todavía está pendiente de aprobación. Hueso se habilitará cuando sea aprobado.':'Inicia sesión con un perfil de músico para acceder a Hueso.','map-empty')); $('estadoSuplentes').textContent=tienePerfil?'Tu perfil debe ser aprobado para buscar músicos suplentes.':'Hueso está disponible únicamente para cuentas con perfil de músico.'; }
  mostrarAgendaMusico(usuario ? perfil : null);
  $('panelMusico').hidden = !tienePerfil;
