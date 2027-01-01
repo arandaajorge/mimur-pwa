@@ -916,7 +916,7 @@ function actualizarPanelMusico(perfil, usuario) {
 }
 async function cargarMiPerfilMusico(){const e=epoch,u=await getUser(),f=$('lead'),msg=$('leadMsg');if(e!==epoch)return;if(!u){actualizarPanelMusico(null,null);return;}const {data:p,error}=await supabaseClient.from('musicians').select('*').eq('user_id',u.id).maybeSingle();if(e!==epoch||u.id!==sesionId)return;if(error||!p){msg.textContent=error?'No se pudo cargar tu perfil.':'Todavía no tienes un perfil de músico.';actualizarPanelMusico(null,u);return;}const campos={name:p.artist_name,phone:p.phone,zone:p.zone,genre:p.genres?.[0],video:p.video_url,eventPrice:p.event_price_mxn??p.minimum_price_mxn,hourlyPrice:p.hourly_price_mxn,contractMode:(p.pricing_notes||'').match(/^Modalidad: (contrato|libre)(?:\r?\n|$)/)?.[1]||'',pricingNotes:(p.pricing_notes||'').replace(/^Modalidad: (?:contrato|libre)\r?\n?/,'').trim(),bio:p.bio,experience:p.experience,instruments:p.instruments,repertoire:p.repertoire,members:p.members,equipment:p.equipment,services:p.services,photo_urls:p.photo_urls,serviceRadiusKm:p.service_radius_km??20,latitude:p.latitude,longitude:p.longitude,video:p.video_url||(p.video_urls||[])[0]||'',videoGalleryUrls:(p.video_urls||[]).filter(url=>url!==(p.video_url||(p.video_urls||[])[0])).join('\n')};for(const [k,v] of Object.entries(campos))if(f.elements[k])f.elements[k].value=Array.isArray(v)?v.join('\n'):v??'';mostrarEstadoUbicacion(p.latitude,p.longitude,p.latitude&&p.longitude?'Ubicación base guardada. Puedes cambiarla en el mapa.':'Todavía no has seleccionado una ubicación base.');sincronizarEstadoZona(f,'zone','estadoMusico');f.elements.emergency.checked=p.emergency_opt_in===true;f.elements.offersSubstitutions.checked=p.offers_substitutions===true;f.elements.substituteFee.value=p.substitute_fee_mxn??'';f.elements.substituteTravelFee.value=p.substitute_travel_fee_mxn??0;renderMisVideos(p.video_urls?.length?p.video_urls:(p.video_url?[p.video_url]:[]));
  const lista=$('listaMisFotos');if(lista){lista.replaceChildren();for(const url of p.photo_urls||[]){const c=node('div'),img=node('img');img.src=url;img.alt='Fotografía del músico';img.loading='lazy';img.style.cssText='width:130px;height:130px;object-fit:cover;border-radius:12px';c.style.cssText='display:inline-flex;flex-direction:column;gap:8px;margin:8px';const b=button('Eliminar foto',async()=>{if(!confirm('¿Eliminar esta fotografía?'))return;b.disabled=true;try{const actual=await getUser();if(actual?.id!==u.id||e!==epoch)throw new Error('La sesión cambió.');const {data:actualPerfil,error:err}=await supabaseClient.from('musicians').select('photo_urls').eq('user_id',u.id).single();if(err)throw err;const {error}=await supabaseClient.from('musicians').update({photo_urls:(actualPerfil.photo_urls||[]).filter(x=>x!==url)}).eq('user_id',u.id);if(error)throw error;const parsed=httpsUrl(url),prefix='/storage/v1/object/public/musician-photos/';if(parsed?.origin===new URL(SUPABASE_URL).origin&&parsed.pathname.startsWith(prefix)){const path=decodeURIComponent(parsed.pathname.slice(prefix.length));if(path.startsWith(u.id+'/')){const {error}=await supabaseClient.storage.from('musician-photos').remove([path]);if(error)console.warn('Archivo no eliminado',error);}}await cargarMiPerfilMusico();await cargarMusicosAprobados();}catch(error){alert(error.message);}finally{b.disabled=false;}});c.append(img,b);lista.append(c);}}
- msg.textContent=p.approved?'Tu perfil está aprobado. Puedes editar tus datos.':'Tu perfil está pendiente de aprobación.';actualizarPanelMusico(p,u);
+ const estadosRevision={approved:'Tu perfil está aprobado y publicado.',pending:'Tu perfil está en revisión. La aprobación requiere validación administrativa.',needs_changes:'Tu perfil necesita correcciones.',rejected:'Tu perfil fue rechazado.'};msg.textContent=estadosRevision[p.review_status]||(p.approved?'Tu perfil está aprobado.':'Tu perfil está pendiente de aprobación.');if(p.review_note)msg.textContent+=' Motivo: '+p.review_note;actualizarPanelMusico(p,u);
 }
 $('lead').onsubmit=async e=>{
  e.preventDefault();
@@ -961,11 +961,11 @@ $('lead').onsubmit=async e=>{
    photo_urls:fotos,offers_substitutions:offersSubstitutions,substitute_fee_mxn:substituteFee,substitute_travel_fee_mxn:substituteTravelFee
   };
   msg.textContent='Guardando perfil...';
-  const r=await (p?supabaseClient.from('musicians').update(perfil).eq('user_id',u.id):supabaseClient.from('musicians').insert({...perfil,user_id:u.id})).select('id').single();
+  const r=await (p?supabaseClient.from('musicians').update(perfil).eq('user_id',u.id):supabaseClient.from('musicians').insert({...perfil,user_id:u.id})).select('id,approved,review_status').single();
   if(r.error)throw r.error;guardado=true;
   if(f.elements.photo_files)f.elements.photo_files.value='';
   await cargarMiPerfilMusico();await cargarMusicosAprobados();
-  msg.textContent=p?'¡Perfil actualizado correctamente!':'¡Perfil registrado! Pendiente de aprobación.';
+  msg.textContent=r.data?.approved?'Perfil actualizado. Tu aprobación se mantiene.':'Perfil guardado y enviado a revisión. La aprobación no es automática.';
  }catch(error){
   if(!guardado&&subidos.length)await supabaseClient.storage.from('musician-photos').remove(subidos);
   msg.textContent='Error al guardar: '+error.message;
@@ -1228,7 +1228,7 @@ async function responderOfertaMusico(oferta, decision, aceptar, rechazar, solici
 }
 $('verSolicitudesMusico')?.addEventListener('click',()=>{const c=$('contenidoSolicitudesMusico');if(c.hidden)cargarSolicitudesMusico();else c.hidden=true;});
 function actualizarPanelCliente(u){if($('panelCliente'))$('panelCliente').hidden=!u;if($('estadoContratacionesCliente'))$('estadoContratacionesCliente').textContent=u?'Tu cuenta está activa. Consulta tus solicitudes.':'Inicia sesión para consultar tus contrataciones.';}
-function actualizarSesion(session){const u=session?.user||null,id=u?.id||null,cambioUsuario=id!==sesionId;mostrarDatosAcceso(session);setTimeout(()=>cargarDatosCuenta(session),0);if(cambioUsuario){sesionId=id;ubicacionBusquedaCliente=null;ubicacionPromptUser=null;epoch++;favoritos.clear();$('listaContratacionesCliente')?.replaceChildren();$('listaMisFotos')?.replaceChildren();const c=$('contenidoSolicitudesMusico');if(c){c.hidden=true;c.replaceChildren();}$('lead')?.reset();actualizarPanelMusico(null,null);render();}actualizarPanelCliente(u);if(cambioUsuario&&u)setTimeout(()=>solicitarUbicacionAlCliente(id),250);if($('openAccount'))$('openAccount').textContent=u?'Mi cuenta ✓':'Mi cuenta';if($('signOut'))$('signOut').hidden=!u;$('accountAccess').hidden=!!u;if($('signIn'))$('signIn').hidden=!!u;if($('signUp'))$('signUp').hidden=!!u;if(!u&&$('leadMsg'))$('leadMsg').textContent='Inicia sesión para consultar o editar tu perfil de músico.';if(u){const e=epoch;setTimeout(async()=>{if(e!==epoch)return;await cargarMiPerfilMusico();if(e===epoch)await cargarFavoritos();},0);}}
+function actualizarSesion(session){const u=session?.user||null,id=u?.id||null,cambioUsuario=id!==sesionId;void actualizarPanelAdmin(u);mostrarDatosAcceso(session);setTimeout(()=>cargarDatosCuenta(session),0);if(cambioUsuario){sesionId=id;ubicacionBusquedaCliente=null;ubicacionPromptUser=null;epoch++;favoritos.clear();$('listaContratacionesCliente')?.replaceChildren();$('listaMisFotos')?.replaceChildren();const c=$('contenidoSolicitudesMusico');if(c){c.hidden=true;c.replaceChildren();}$('lead')?.reset();actualizarPanelMusico(null,null);render();}actualizarPanelCliente(u);if(cambioUsuario&&u)setTimeout(()=>solicitarUbicacionAlCliente(id),250);if($('openAccount'))$('openAccount').textContent=u?'Mi cuenta ✓':'Mi cuenta';if($('signOut'))$('signOut').hidden=!u;$('accountAccess').hidden=!!u;if($('signIn'))$('signIn').hidden=!!u;if($('signUp'))$('signUp').hidden=!!u;if(!u&&$('leadMsg'))$('leadMsg').textContent='Inicia sesión para consultar o editar tu perfil de músico.';if(u){const e=epoch;setTimeout(async()=>{if(e!==epoch)return;await cargarMiPerfilMusico();if(e===epoch)await cargarFavoritos();},0);}}
 const authForm=$('authForm'),authMsg=$('authMsg'),account=$('accountDialog');
 const datosCuenta = document.createElement('section');
 datosCuenta.id = 'datosCuenta';
@@ -1485,14 +1485,73 @@ supabaseClient.auth.onAuthStateChange((event, session) => {
 for(const id of ['q','genre','zone'])$(id)?.addEventListener(id==='q'?'input':'change',render);
 let installEvent;window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvent=e;if($('install'))$('install').hidden=false;});if($('install'))$('install').onclick=async()=>{if(!installEvent){alert('Usa el menú del navegador y selecciona Instalar aplicación o Añadir a pantalla de inicio.');return;}installEvent.prompt();await installEvent.userChoice;installEvent=null;$('install').hidden=true;};
 if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))window.addEventListener('load',async()=>{try{const r=await navigator.serviceWorker.register('./sw.js');await r.update();document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')r.update().catch(console.warn);});}catch(error){console.warn(error);}});
+
+let adminRevisionUsuario=null;
+async function actualizarPanelAdmin(usuario){
+ const nav=$('navAdmin'),panel=$('panelAdmin');
+ if(nav)nav.hidden=true;
+ if(panel)panel.hidden=true;
+ adminRevisionUsuario=usuario?.id||null;
+ if(!usuario)return;
+ const {data,error}=await supabaseClient.from('profiles').select('role').eq('id',usuario.id).maybeSingle();
+ if(usuario.id!==adminRevisionUsuario)return;
+ if(error){console.warn('No se pudo verificar el rol administrativo:',error);return;}
+ if(data?.role==='admin'&&nav)nav.hidden=false;
+}
+async function cargarRevisionAdmin(){
+ const panel=$('listaRevisionAdmin'),estado=$('estadoRevisionAdmin');
+ if(!panel||!estado||!adminRevisionUsuario)return;
+ estado.textContent='Cargando perfiles para revisión…';panel.replaceChildren();
+ const {data,error}=await supabaseClient.rpc('mimur_admin_list_musician_reviews');
+ if(error){estado.textContent='No se pudo cargar la bandeja. Verifica que tu cuenta tenga rol de administrador.';console.error(error);return;}
+ const items=data||[];
+ if(!items.length){estado.textContent='No hay perfiles registrados para revisar.';return;}
+ estado.textContent=items.length+' perfil(es) en la bandeja de revisión.';
+ for(const m of items){
+  const card=node('article',null,'admin-review-card');
+  const heading=node('div',null,'admin-review-heading');
+  const title=node('h3',m.artist_name||'Perfil sin nombre');
+  const status=node('span',({pending:'Pendiente',needs_changes:'Requiere correcciones',rejected:'Rechazado',approved:'Aprobado'})[m.review_status]||m.review_status,'admin-review-status');
+  heading.append(title,status);card.append(heading);
+  const detail=node('p','Zona: '+(m.zone||'Sin zona')+' · Géneros: '+((m.genres||[]).join(', ')||'Sin género')+' · Radio: '+(m.service_radius_km??'—')+' km');
+  card.append(detail);
+  if(m.bio)card.append(node('p',m.bio));
+  if(m.experience)card.append(node('p','Experiencia: '+m.experience));
+  if(m.instruments?.length)card.append(node('p','Instrumentos: '+m.instruments.join(', ')));
+  if(m.repertoire?.length)card.append(node('p','Repertorio: '+m.repertoire.join(', ')));
+  if(m.members?.length)card.append(node('p','Integrantes: '+m.members.join(', ')));
+  if(m.equipment)card.append(node('p','Equipo: '+m.equipment));
+  if(m.services?.length)card.append(node('p','Servicios: '+m.services.join(', ')));
+  card.append(node('p','Tarifa por evento: '+money(m.event_price_mxn)+' · Por hora: '+money(m.hourly_price_mxn)));
+  if(m.offers_substitutions)card.append(node('p','Ofrece suplencias: '+money(m.substitute_fee_mxn)+' · Viáticos: '+money(m.substitute_travel_fee_mxn)));
+  const media=node('div',null,'admin-review-media');
+  if(m.video_url&&validarUrlVideoSocial(m.video_url)){const link=node('a','Abrir video principal');link.href=m.video_url;link.target='_blank';link.rel='noopener noreferrer';media.append(link);}
+  for(const url of m.video_urls||[]){if(url!==m.video_url&&validarUrlVideoSocial(url)){const link=node('a','Video adicional');link.href=url;link.target='_blank';link.rel='noopener noreferrer';media.append(link);}}
+  for(const url of m.photo_urls||[]){const parsed=httpsUrl(url);if(parsed){const link=node('a','Ver fotografía');link.href=parsed.href;link.target='_blank';link.rel='noopener noreferrer';media.append(link);}}
+  card.append(media);
+  if(m.review_note)card.append(node('p','Última observación: '+m.review_note,'admin-review-note'));
+  const actions=node('div',null,'admin-review-actions');
+  const approve=button('Aprobar perfil',async()=>{if(!confirm('¿Aprobar y publicar el perfil de '+m.artist_name+'?'))return;await resolverRevisionAdmin(m.id,'approved',null,approve);});
+  const changes=button('Solicitar correcciones',async()=>{const note=prompt('Describe claramente qué debe corregir el músico:');if(!note?.trim())return;await resolverRevisionAdmin(m.id,'needs_changes',note.trim(),changes);});
+  const reject=button('Rechazar',async()=>{const note=prompt('Indica el motivo del rechazo:');if(!note?.trim())return;await resolverRevisionAdmin(m.id,'rejected',note.trim(),reject);});
+  approve.className='btn';changes.className='btn secondary';reject.className='btn secondary';
+  actions.append(approve,changes,reject);card.append(actions);panel.append(card);
+ }
+}
+async function resolverRevisionAdmin(id,decision,note,control){
+ if(control)control.disabled=true;
+ const {error}=await supabaseClient.rpc('mimur_admin_review_musician',{p_musician_id:id,p_decision:decision,p_note:note});
+ if(error){alert('No se pudo guardar la revisión: '+error.message);if(control)control.disabled=false;return;}
+ await cargarRevisionAdmin();
+}
 function aplicarVista(){
- const visibles={inicio:['inicio','mapaMusicos','invitacionMusico'],explorar:['buscar','categorias','resultados'],favoritos:['resultados'],solicitudes:['panelCliente','panelMusico'],cuenta:['panelMusico','registro'],hueso:['panelMusico'],perfil:['perfilPublicoMusico']}[vista]||[];
+ const visibles={inicio:['inicio','mapaMusicos','invitacionMusico'],explorar:['buscar','categorias','resultados'],favoritos:['resultados'],solicitudes:['panelCliente','panelMusico'],cuenta:['panelMusico','registro'],hueso:['panelMusico'],admin:['panelAdmin'],perfil:['perfilPublicoMusico']}[vista]||[];
  document.body.classList.toggle('vista-hueso',vista==='hueso');
  document.querySelectorAll('main > section').forEach(el=>{if(visibles.includes(el.id))el.style.removeProperty('display');else el.style.display='none';});
  $('tituloResultados').textContent=vista==='favoritos'?'Mis favoritos':'Músicos para tu evento';
  document.querySelectorAll('.bottom-nav button').forEach(b=>{if(b.dataset.view===(vista==='perfil'?retornoPerfil:vista))b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
 }
-function irVista(v, destino){if(['favoritos','solicitudes','cuenta','hueso'].includes(v)&&!sesionId){abrirMiCuenta(v);return;}if(v==='hueso'&&$('navHueso')?.hidden)return;if(perfilAbierto)cerrarPerfil();vista=v;aplicarVista();render();if(destino)$(destino).scrollIntoView({block:'start'});else window.scrollTo(0,0);if(v==='solicitudes'){cargarContratacionesCliente();if(!$('panelMusico').hidden)cargarSolicitudesMusico();} }
+function irVista(v, destino){if(['favoritos','solicitudes','cuenta','hueso'].includes(v)&&!sesionId){abrirMiCuenta(v);return;}if(v==='hueso'&&$('navHueso')?.hidden)return;if(v==='admin'&&$('navAdmin')?.hidden)return;if(perfilAbierto)cerrarPerfil();vista=v;aplicarVista();render();if(destino)$(destino).scrollIntoView({block:'start'});else window.scrollTo(0,0);if(v==='solicitudes'){cargarContratacionesCliente();if(!$('panelMusico').hidden)cargarSolicitudesMusico();}if(v==='admin')void cargarRevisionAdmin(); }
 document.querySelectorAll('.bottom-nav button').forEach(b=>b.onclick=()=>irVista(b.dataset.view));
 document.querySelectorAll('a[href="#inicio"]').forEach(b=>b.onclick=e=>{e.preventDefault();irVista('inicio');});
 document.querySelectorAll('a[href="#registro"]').forEach(b => {
