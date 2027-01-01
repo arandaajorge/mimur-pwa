@@ -1544,6 +1544,7 @@ async function resolverRevisionAdmin(id,decision,note,control){
  if(error){alert('No se pudo guardar la revisión: '+error.message);if(control)control.disabled=false;return;}
  await cargarRevisionAdmin();
 }
+$('actualizarRevisionAdmin')?.addEventListener('click',()=>void cargarRevisionAdmin());
 function aplicarVista(){
  const visibles={inicio:['inicio','mapaMusicos','invitacionMusico'],explorar:['buscar','categorias','resultados'],favoritos:['resultados'],solicitudes:['panelCliente','panelMusico'],cuenta:['panelMusico','registro'],hueso:['panelMusico'],admin:['panelAdmin'],perfil:['perfilPublicoMusico']}[vista]||[];
  document.body.classList.toggle('vista-hueso',vista==='hueso');
