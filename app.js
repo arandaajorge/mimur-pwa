@@ -1495,7 +1495,7 @@ async function actualizarPanelAdmin(usuario){
  const {data,error}=await supabaseClient.from('profiles').select('role').eq('id',usuario.id).maybeSingle();
  if(usuario.id!==adminRevisionUsuario)return;
  if(error){console.warn('No se pudo verificar el rol administrativo:',error);return;}
- if(data?.role==='admin'&&nav)nav.hidden=false;
+ if(data?.role==='admin'){if(nav)nav.hidden=false;if(panel)panel.hidden=false;}
 }
 async function cargarRevisionAdmin(){
  const panel=$('listaRevisionAdmin'),estado=$('estadoRevisionAdmin');
