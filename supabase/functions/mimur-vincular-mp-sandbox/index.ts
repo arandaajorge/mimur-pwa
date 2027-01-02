@@ -33,7 +33,7 @@ Deno.serve(async request => {
 
   const service = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
   const clientId = Deno.env.get('MIMUR_MP_SANDBOX_OAUTH_CLIENT_ID')?.trim();
-  const clientSecret = Deno.env.get('MIMUR_MP_SANDBOX_OAUTH_CLIENT_SECRET');
+  const clientSecret = Deno.env.get('MIMUR_MP_SANDBOX_OAUTH_CLIENT_SECRET')?.trim();
   if (Deno.env.get('SUPABASE_URL') !== project || !service || !clientId || !/^\d+$/.test(clientId) ||
       !clientSecret) {
     console.warn('MiMuR Sandbox OAuth config', {
@@ -51,6 +51,31 @@ Deno.serve(async request => {
     headers:{apikey:service,Authorization:'Bearer '+service,'Content-Type':'application/json'},
     body:JSON.stringify(body)
   });
+
+  let callbackStage = 'state';
+  const callbackFailure = (
+    stage: string,
+    details: {
+      status?: number;
+      requestId?: string;
+      providerError?: string;
+      providerMessage?: string;
+      causes?: Array<{ code?: string; description?: string }>;
+    } = {}
+  ) => {
+    console.warn('MiMuR Sandbox OAuth callback', {
+      stage,
+      status: details.status,
+      providerRequestId: details.requestId,
+      providerError: details.providerError,
+      providerMessage: details.providerMessage?.slice(0, 240),
+      providerCauses: details.causes?.slice(0, 5).map(cause => ({
+        code: cause.code?.slice(0, 100),
+        description: cause.description?.slice(0, 240)
+      }))
+    });
+    return back('error');
+  };
 
   try {
     if (request.method === 'POST') {
@@ -78,18 +103,20 @@ Deno.serve(async request => {
     const states = params.getAll('state');
     if (states.length !== 1 || !/^[\w-]{43}$/.test(states[0])) return back('invalida');
     const used = await rpc('consumir_oauth_musico_sandbox',{p_state:hex(await hash(states[0]))});
-    if (!used.ok) return back('error');
+    if (!used.ok) return callbackFailure(callbackStage, {status:used.status});
     const [attempt] = await used.json();
     if (!attempt) return back('invalida');
     if (params.has('error')) return back('cancelada');
     const codes = params.getAll('code');
     if (codes.length !== 1 || !codes[0] || codes[0].length > 2048) return back('invalida');
 
+    callbackStage = 'vault';
     const keyResult = await rpc('clave_oauth_musico_sandbox', {});
-    if (!keyResult.ok) return back('error');
+    if (!keyResult.ok) return callbackFailure(callbackStage, {status:keyResult.status});
     const encryptionKey = await keyResult.json();
-    if (typeof encryptionKey !== 'string' || !/^[a-f0-9]{64}$/i.test(encryptionKey)) return back('error');
+    if (typeof encryptionKey !== 'string' || !/^[a-f0-9]{64}$/i.test(encryptionKey)) return callbackFailure(callbackStage);
 
+    callbackStage = 'token_exchange';
     const exchange = await fetch('https://api.mercadopago.com/oauth/token',{
       method:'POST',redirect:'error',signal:AbortSignal.timeout(10000),
       headers:{'Content-Type':'application/json',Accept:'application/json'},
@@ -98,22 +125,44 @@ Deno.serve(async request => {
         code:codes[0],redirect_uri:callback,code_verifier:attempt.verifier,test_token:'true'
       })
     });
-    if (!exchange.ok) return back('error');
+    if (!exchange.ok) {
+      const result = await exchange.json().catch(() => null);
+      const providerError = typeof result?.error === 'string' ? result.error.slice(0, 100) : undefined;
+      const providerMessage = typeof result?.message === 'string'
+        ? result.message
+        : typeof result?.error_description === 'string' ? result.error_description : undefined;
+      const causes = Array.isArray(result?.cause)
+        ? result.cause.slice(0, 5).map((cause: any) => ({
+            code: typeof cause?.code === 'string' ? cause.code : undefined,
+            description: typeof cause?.description === 'string' ? cause.description : undefined
+          }))
+        : undefined;
+      return callbackFailure(callbackStage, {
+        status: exchange.status,
+        requestId: exchange.headers.get('x-request-id') ?? exchange.headers.get('x-correlation-id') ?? undefined,
+        providerError,
+        providerMessage,
+        causes
+      });
+    }
+    callbackStage = 'token_validation';
     const token = await exchange.json();
     const merchant = String(token.user_id ?? '');
-    if (token.live_mode !== false || !/^[1-9]\d{0,19}$/.test(merchant) ||
+    if (token.live_mode !== false) return callbackFailure('token_not_sandbox');
+    if (!/^[1-9]\d{0,19}$/.test(merchant) ||
         (typeof token.user_id === 'number' && !Number.isSafeInteger(token.user_id)) ||
         typeof token.access_token !== 'string' || !token.access_token ||
         typeof token.refresh_token !== 'string' || !token.refresh_token ||
-        !Number.isSafeInteger(token.expires_in) || token.expires_in <= 0) return back('error');
+        !Number.isSafeInteger(token.expires_in) || token.expires_in <= 0) return callbackFailure(callbackStage);
 
+    callbackStage = 'store';
     const stored = await rpc('guardar_oauth_musico_sandbox',{
       p_musician:attempt.musician_id,p_owner:attempt.owner_id,p_merchant:merchant,
       p_expires:new Date(Date.now()+token.expires_in*1000).toISOString(),
       p_tokens:await seal(encryptionKey,attempt.musician_id,{access_token:token.access_token,refresh_token:token.refresh_token})
     });
-    return back(stored.ok && await stored.json() === true ? 'vinculada' : 'error');
+    return stored.ok && await stored.json() === true ? back('vinculada') : callbackFailure(callbackStage, {status:stored.status});
   } catch {
-    return request.method === 'GET' ? back('error') : json({error:'No se pudo iniciar la vinculación.'},503);
+    return request.method === 'GET' ? callbackFailure(callbackStage) : json({error:'No se pudo iniciar la vinculación.'},503);
   }
 });
