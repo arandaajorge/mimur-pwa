@@ -665,10 +665,7 @@ function calendarioDisponibilidad(musico, campoFecha, selectorZona) {
      if (dia >= 1 && dia <= dias) {
       const fechaDia = inicio.slice(0, 8) + String(dia).padStart(2, '0');
       const fechaSiguiente = new Date(Date.UTC(mes.getUTCFullYear(),mes.getUTCMonth(),dia+1)).toISOString().slice(0,10);
-      const desdeDia = instanteLocalMexico(fechaDia,'00:00',zonaActual());
-      const hastaDia = instanteLocalMexico(fechaSiguiente,'00:00',zonaActual());
-      const tieneBloqueos = Number.isFinite(desdeDia.getTime()) && Number.isFinite(hastaDia.getTime()) &&
-       ocupados.some(([comienzo, termino]) => comienzo < hastaDia.getTime() && termino > desdeDia.getTime());
+      const tieneBloqueos = ocupados.has(fechaDia);
       const elegir = button(String(dia) + (tieneBloqueos ? '*' : ''), () => {
        campoFecha.value = fechaDia + 'T' + (campoFecha.value.slice(11) || '18:00');
        campoFecha.dispatchEvent(new Event('input'));
