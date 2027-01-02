@@ -498,8 +498,8 @@ function mostrarAgendaMusico(perfil) {
   }
   guardar.disabled = true;
   try {
-   const {data:ocupados,error:disponibilidadError} = await supabaseClient.rpc('musician_busy_hours',{
-    p_musician_id:perfil.id,p_from:desde.toISOString(),p_to:hasta.toISOString()
+   const {data:ocupados,error:disponibilidadError} = await supabaseClient.rpc('musician_busy_hours_own',{
+    p_from:desde.toISOString(),p_to:hasta.toISOString()
    });
    if(disponibilidadError)throw disponibilidadError;
    if(ocupados?.length){
@@ -583,11 +583,11 @@ function instalarFiltroHorario() {
    for (let i = 0; i < candidatos.length; i += 8) {
     if (solicitud !== revision) return;
     await Promise.all(candidatos.slice(i, i + 8).map(async m => {
-     const {data, error} = await supabaseClient.rpc('musician_busy_hours', {
+     const {data, error} = await supabaseClient.rpc('musician_has_conflict', {
       p_musician_id: m.id, p_from: desde.toISOString(), p_to: hasta.toISOString()
      });
      if (error) throw error;
-     if (!data.length) ids.add(m.id);
+     if (data === false) ids.add(m.id);
     }));
    }
    if (solicitud !== revision) return;
@@ -639,12 +639,12 @@ function calendarioDisponibilidad(musico, campoFecha, selectorZona) {
   tabla.replaceChildren(node('caption', tituloMes.format(mes) + ' · ' + zonaActual()));
   aviso.textContent = 'Consultando horarios del mes…';
   try {
-   const {data, error} = await supabaseClient.rpc('musician_busy_hours', {
-    p_musician_id: musico.id, p_from: desdeMes.toISOString(), p_to: hastaMes.toISOString()
+   const {data, error} = await supabaseClient.rpc('musician_busy_dates', {
+    p_musician_id: musico.id, p_from: desdeMes.toISOString(), p_to: hastaMes.toISOString(), p_timezone: zonaActual()
    });
    if (solicitud !== consulta) return;
    if (error) throw error;
-   const ocupados = data.map(({starts_at, ends_at}) => [Date.parse(starts_at), Date.parse(ends_at)]);
+   const ocupados = new Set(data.map(({busy_date}) => busy_date));
    aviso.textContent = 'El asterisco (*) indica que hay horas ocupadas ese día. Elige una fecha para consultar el horario completo.';
    const cabecera = node('thead');
    const semana = node('tr');
@@ -743,16 +743,16 @@ function mostrarConsultaAgenda(musico) {
   }
   consultar.disabled = true;
   try {
-   const {data, error} = await supabaseClient.rpc('musician_busy_hours', {
+   const {data, error} = await supabaseClient.rpc('musician_has_conflict', {
     p_musician_id: musico.id, p_from: desde.toISOString(), p_to: hasta.toISOString()
    });
    if (solicitud !== revision) return;
    if (error) throw error;
-   if (!data.length) {
+   if (data === false) {
     horarioDisponible = { fecha, hora, minutos, zona:zona.value };
     solicitar.hidden = false;
    }
-   estado.textContent = data.length
+   estado.textContent = data
     ? 'Este horario está ocupado.' : 'Sin bloqueos registrados para este horario.';
   } catch {
    if (solicitud === revision) estado.textContent = 'No se pudo consultar el horario.';
@@ -1062,13 +1062,13 @@ function actualizarHorarioEvento(){const custom=selectorDuracion.value==='custom
 selectorDuracion.addEventListener('change',actualizarHorarioEvento);campoDuracion.addEventListener('input',actualizarHorarioEvento);formularioEvento.elements.eventTime.addEventListener('input',actualizarHorarioEvento);formularioEvento.addEventListener('reset',()=>setTimeout(actualizarHorarioEvento,0));actualizarHorarioEvento();
 formularioEvento.onsubmit=async e=>{e.preventDefault();const f=e.currentTarget,b=f.querySelector('[type="submit"]'),msg=$('requestMsg');if(b?.disabled||!f.reportValidity())return;if(b)b.disabled=true;try{const u=await getUser();if(!u)throw new Error('Inicia sesión para enviar una solicitud.');const d=Object.fromEntries(new FormData(f)),dt=instanteLocalMexico(d.date,d.eventTime,d.zonaHorariaEvento),dur=obtenerDuracionEvento(),pres=leerPresupuesto(d.budget),m=catalogo.find(x=>x.id===d.musicianId);if(!m)throw new Error('No se encontró el músico seleccionado.');if(!Number.isFinite(dt.getTime())||dt.getTime()<=Date.now())throw new Error('Selecciona una fecha futura.');if(!Number.isInteger(dur)||dur<1||dur>1440)throw new Error('Duración válida: 1 a 1440 minutos.');const ubicacionEvento=leerCoordenadas(d.eventLatitude,d.eventLongitude,'el recinto');if(pres===null){f.elements.budget.focus();throw new Error('Ingresa un presupuesto válido en pesos enteros, por ejemplo 3300 o 3,300.');}if(!confirm('Confirma tu presupuesto máximo\n\n'+money(pres)+' ('+pesosEnLetras(pres)+(pres===1?' mexicano':' mexicanos')+')\n\nEste monto es tu presupuesto máximo, no un cargo. La cotización final incluirá los costos aplicables y no superará este presupuesto. ¿Enviar solicitud?')){f.elements.budget.focus();return;}if (SUPABASE_URL === 'https://hzkaiqurrzqngzanmppg.supabase.co') {
  msg.textContent = 'Verificando el horario del músico…';
- const {data: ocupados, error: errorHorario} = await supabaseClient.rpc('musician_busy_hours', {
+ const {data: ocupados, error: errorHorario} = await supabaseClient.rpc('musician_has_conflict', {
   p_musician_id: m.id,
   p_from: dt.toISOString(),
   p_to: new Date(dt.getTime() + dur * 60000).toISOString()
  });
  if (errorHorario) throw new Error('No se pudo verificar el horario. Intenta enviar la solicitud de nuevo.');
- if (ocupados.length && !confirm('El músico que consultaste tiene horas ocupadas durante ese evento. ¿Enviar la solicitud a músicos compatibles de todos modos?')) {
+ if (ocupados && !confirm('El músico que consultaste tiene horas ocupadas durante ese evento. ¿Enviar la solicitud a músicos compatibles de todos modos?')) {
   msg.textContent = 'Puedes cambiar la fecha, la hora o la duración y volver a intentar.';
   f.elements.eventTime.focus();
   return;
