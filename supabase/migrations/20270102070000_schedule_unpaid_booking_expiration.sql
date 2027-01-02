@@ -2,7 +2,7 @@
 -- The function itself protects any payment with an active or unresolved attempt.
 -- Keep this idempotent so applying the migration on an environment where the
 -- job already exists does not create duplicate cron schedules.
-do $$
+do $do$
 begin
   if not exists (
     select 1
@@ -12,8 +12,8 @@ begin
     perform cron.schedule(
       'mimur-expire-unpaid-bookings',
       '*/5 * * * *',
-      $$select public.vencer_reservas_mimur();$$
+      $job$select public.vencer_reservas_mimur();$job$
     );
   end if;
 end;
-$$;
+$do$;
